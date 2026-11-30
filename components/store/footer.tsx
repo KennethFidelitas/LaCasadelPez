@@ -13,11 +13,13 @@ const footerLinks = {
   ],
   servicios: [
     { name: 'Acuarios a Medida', href: '/armaTuPecera' },
+    { name: 'Servicios', href: '/servicios' },
     { name: 'Asesoría', href: '/nosotros#asesoria' },
   ],
   empresa: [
     { name: 'Nosotros', href: '/nosotros' },
     { name: 'Contacto', href: '/nosotros#contacto' },
+    { name: 'Preguntas frecuentes', href: '/preguntas-frecuentes' },
   ],
   legal: [
     { name: 'Devoluciones', href: '/devoluciones' },
