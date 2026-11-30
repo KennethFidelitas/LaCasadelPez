@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/forms/textarea'
 import { useCart } from '@/lib/cart-context'
 import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB } from '@/lib/orders/payment-proof'
 import { formatPrice } from '@/lib/format'
+import { aquariumQuoteTotal } from '@/lib/aquarium-quote'
 
 type Step = 'cart' | 'payment' | 'success'
 type PaymentMethod = 'sinpe' | 'transferencia'
@@ -42,7 +43,7 @@ const STORE_BANK_INFO = {
 }
 
 export function CartDrawer() {
-  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart } = useCart()
+  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart, aquariumQuotes, removeAquariumQuote, totalItems } = useCart()
 
   const [step, setStep] = useState<Step>('cart')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('sinpe')
@@ -141,9 +142,9 @@ export function CartDrawer() {
               {step === 'payment' && 'Completar pago'}
               {step === 'success' && 'Pedido enviado'}
             </h2>
-            {step === 'cart' && items.length > 0 && (
+            {step === 'cart' && totalItems > 0 && (
               <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground">
-                {items.reduce((s, i) => s + i.quantity, 0)}
+                {totalItems}
               </span>
             )}
           </div>
@@ -168,7 +169,34 @@ export function CartDrawer() {
           {/* ── Step 1: Carrito ───────────────────────────────────── */}
           {step === 'cart' && (
             <div className="px-4 py-4">
-              {items.length === 0 ? (
+              {aquariumQuotes.length > 0 && (
+                <section className="mb-4 space-y-3" aria-label="Presupuestos de pecera">
+                  {aquariumQuotes.map((quote) => (
+                    <article key={quote.id} className="rounded-lg border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold">{quote.name}</h3>
+                          <p className="text-xs text-muted-foreground">{quote.dimensions} · {quote.liters} L · Agua {quote.waterType}</p>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => removeAquariumQuote(quote.id)} aria-label={`Quitar presupuesto de ${quote.name}`}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <ul className="mt-2 space-y-1 text-sm">
+                        {quote.components.map((item, index) => (
+                          <li key={index} className="flex justify-between gap-2">
+                            <span>{item.quantity} × {item.name}</span>
+                            <span>{formatPrice(item.quantity * item.unitPrice)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-3 border-t pt-2 text-sm font-semibold">Total del presupuesto {formatPrice(aquariumQuoteTotal(quote))}</p>
+                      <p className="text-xs text-muted-foreground">Este presupuesto se confirma con la tienda.</p>
+                    </article>
+                  ))}
+                </section>
+              )}
+              {items.length === 0 && aquariumQuotes.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <ShoppingBag className="mb-4 h-16 w-16 text-muted-foreground/50" />
                   <h3 className="mb-2 text-lg font-medium text-foreground">Tu carrito está vacío</h3>

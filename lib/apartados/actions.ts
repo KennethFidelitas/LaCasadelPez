@@ -219,7 +219,7 @@ export async function listarApartados(params?: {
 
   let query = supabase
     .from('apartados')
-    .select('*')
+    .select('*, product:products(name), animal:animals(name)')
     .order('created_at', { ascending: false })
 
   if (params?.status) query = query.eq('status', params.status)

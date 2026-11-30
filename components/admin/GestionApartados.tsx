@@ -252,7 +252,7 @@ function ApartadoRow({
         <div className="text-sm font-medium">{apartado.customer_name}</div>
         <div className="text-xs text-muted-foreground">{apartado.customer_phone}</div>
       </TableCell>
-      <TableCell className="text-sm">{itemTypeLabel[apartado.item_type] ?? apartado.item_type}</TableCell>
+      <TableCell className="text-sm">{apartado.product?.name ?? apartado.animal?.name ?? itemTypeLabel[apartado.item_type] ?? apartado.item_type}</TableCell>
       <TableCell>{formatPrice(apartado.total_price)}</TableCell>
       <TableCell className="text-green-600">{formatPrice(apartado.deposit_amount)}</TableCell>
       <TableCell>

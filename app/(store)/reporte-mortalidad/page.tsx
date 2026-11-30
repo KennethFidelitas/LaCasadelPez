@@ -35,10 +35,12 @@ export default function ReporteMortalidadPage() {
   const [speciesFilter, setSpeciesFilter] = useState('')
   const [reasonFilter, setReasonFilter] = useState('')
 
+  const invalidRange = Boolean(desde && hasta && desde > hasta)
   const printRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
 
   const load = useCallback(async () => {
+    if (invalidRange) { setRecords([]); setLoading(false); return }
     setLoading(true)
     let query = supabase
       .from('animal_mortality')
@@ -48,8 +50,11 @@ export default function ReporteMortalidadPage() {
       `)
       .order('recorded_at', { ascending: false })
 
-    if (desde) query = query.gte('recorded_at', desde)
-    if (hasta) query = query.lte('recorded_at', hasta + 'T23:59:59')
+    if (desde) query = query.gte('recorded_at', desde + 'T00:00:00-06:00')
+    if (hasta) {
+      const siguienteDia = new Date(Date.parse(hasta + 'T00:00:00-06:00') + 86_400_000)
+      query = query.lt('recorded_at', siguienteDia.toISOString())
+    }
 
     const { data, error } = await query
 
@@ -73,7 +78,7 @@ export default function ReporteMortalidadPage() {
       setRecords(rows)
     }
     setLoading(false)
-  }, [desde, hasta, speciesFilter, reasonFilter, supabase])
+  }, [desde, hasta, invalidRange, speciesFilter, reasonFilter, supabase])
 
   useEffect(() => { load() }, [load])
 
@@ -144,7 +149,7 @@ export default function ReporteMortalidadPage() {
                 Exportar CSV
               </button>
               <button
-                onClick={handlePrint}
+                onClick={handlePrint} disabled={invalidRange}
                 className="flex items-center gap-1.5 rounded-md bg-[#006f95] px-4 py-2 text-sm font-medium text-white hover:bg-[#005f80]"
               >
                 <Printer className="h-4 w-4" />
@@ -192,7 +197,8 @@ export default function ReporteMortalidadPage() {
                   </select>
                 </div>
               </div>
-              <button onClick={load}
+              {invalidRange && <p role="alert" className="text-sm text-destructive">La fecha inicial debe ser anterior o igual a la final.</p>}
+              <button onClick={load} disabled={invalidRange}
                 className="rounded-md bg-[#006f95] px-4 py-2 text-sm font-medium text-white hover:bg-[#005f80]">
                 Aplicar filtros
               </button>
