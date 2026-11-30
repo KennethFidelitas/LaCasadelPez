@@ -1,7 +1,8 @@
 'use client'
 
-import { createContext, useContext, useReducer, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useReducer, useEffect, useState, type ReactNode } from 'react'
 import type { CartItem } from './types'
+import { readAquariumQuotes, type AquariumQuote } from './aquarium-quote'
 
 interface CartState {
   items: CartItem[]
@@ -19,6 +20,9 @@ type CartAction =
   | { type: 'LOAD_CART'; payload: CartItem[] }
 
 interface CartContextType {
+  aquariumQuotes: AquariumQuote[]
+  addAquariumQuote: (quote: AquariumQuote) => void
+  removeAquariumQuote: (id: string) => void
   items: CartItem[]
   isOpen: boolean
   addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => void
@@ -35,6 +39,7 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
 const CART_STORAGE_KEY = 'acuario-cart'
+const QUOTES_STORAGE_KEY = 'acuario-cart-quotes'
 
 function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
@@ -91,6 +96,29 @@ function cartReducer(state: CartState, action: CartAction): CartState {
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [], isOpen: false })
 
+  const [aquariumQuotes, setAquariumQuotes] = useState<AquariumQuote[]>([])
+  const [quotesLoaded, setQuotesLoaded] = useState(false)
+
+  useEffect(() => {
+    try { setAquariumQuotes(readAquariumQuotes(localStorage.getItem(QUOTES_STORAGE_KEY))) }
+    catch { /* El almacenamiento está bloqueado. */ }
+    setQuotesLoaded(true)
+  }, [])
+  useEffect(() => {
+    if (!quotesLoaded) return
+    try { localStorage.setItem(QUOTES_STORAGE_KEY, JSON.stringify(aquariumQuotes)) }
+    catch { /* El almacenamiento está bloqueado. */ }
+  }, [aquariumQuotes, quotesLoaded])
+
+  function addAquariumQuote(quote: AquariumQuote) {
+    setAquariumQuotes((current) => [...current, quote])
+    dispatch({ type: 'OPEN_CART' })
+  }
+
+  function removeAquariumQuote(id: string) {
+    setAquariumQuotes((current) => current.filter((quote) => quote.id !== id))
+  }
+
   // Load cart from localStorage on mount
   useEffect(() => {
     try {
@@ -141,13 +169,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLOSE_CART' })
   }
 
-  const totalItems = state.items.reduce((sum, item) => sum + item.quantity, 0)
+  const totalItems = state.items.reduce((sum, item) => sum + item.quantity, aquariumQuotes.length)
   const subtotal = state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
   return (
     <CartContext.Provider
       value={{
         items: state.items,
+        aquariumQuotes,
+        addAquariumQuote,
+        removeAquariumQuote,
         isOpen: state.isOpen,
         addItem,
         removeItem,

@@ -24,6 +24,8 @@ interface ResumenSidebarProps {
   onLoadDraft: () => void
   onClearDraft: () => void
   onPrint: () => void
+  onAddToCart: () => void
+  canAddToCart: boolean
   hasDraft: boolean
 }
 
@@ -44,6 +46,8 @@ export function ResumenSidebar({
   onLoadDraft,
   onClearDraft,
   onPrint,
+  onAddToCart,
+  canAddToCart,
   hasDraft,
 }: ResumenSidebarProps) {
   const selectedPrediseno = PECERAS_PREDISENO.find(p => p.id === state.selectedPeceraId) ?? null
@@ -175,12 +179,15 @@ export function ResumenSidebar({
         {/* Actions */}
         <div className="mt-4 flex flex-col gap-2">
           <button
-            disabled={!hasItems}
+            type="button"
+            disabled={!canAddToCart}
+            onClick={onAddToCart}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-ocean-light disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ShoppingCart className="h-4 w-4" />
             Añadir al carrito
           </button>
+          {!canAddToCart && <p className="text-xs text-muted-foreground">Completa una configuración válida para añadirla al carrito.</p>}
 
           <DialogTrigger asChild>
             <button
