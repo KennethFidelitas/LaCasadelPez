@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendTemporaryPasswordEmail } from '@/lib/email/sender'
 import { phoneSchema } from '@/lib/phone-validation'
-import type { CustomerContactRecord } from '@/lib/customers/types'
+import { customerContactFields, toCustomerContact, type CustomerContactRecord } from '@/lib/customers/types'
+import { requireAdminUser } from '@/lib/auth/session'
 
 // Genera una contraseña temporal aleatoria y segura (12 caracteres,
 // garantiza al menos una mayúscula, un número y un símbolo para pasar
@@ -170,17 +171,18 @@ export async function createCustomerContact(input: unknown): Promise<CreateCusto
   }
 
   // ── Registrar el contacto ────────────────────────────────────────────────
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from('customer_contacts')
     .insert({
       first_name: payload.firstName,
       last_name: payload.lastName || null,
       email: account?.email ?? null,
+      auth_user_id: account?.id ?? null,
       phone: payload.phone || null,
       notes: payload.notes || null,
       created_by: user.id,
     })
-    .select('id, first_name, last_name, email, phone, notes, created_at')
+    .select(customerContactFields)
     .single()
 
   if (error) {
@@ -191,16 +193,7 @@ export async function createCustomerContact(input: unknown): Promise<CreateCusto
     return { ok: false, code: 'SERVER_ERROR', message: error.message }
   }
 
-  const customer: CustomerContactRecord = {
-    id: data.id,
-    firstName: data.first_name ?? '',
-    lastName: data.last_name ?? '',
-    fullName: [data.first_name, data.last_name].filter(Boolean).join(' ').trim(),
-    email: data.email ?? '',
-    phone: data.phone ?? '',
-    notes: data.notes ?? '',
-    createdAt: data.created_at,
-  }
+  const customer = toCustomerContact(data)
 
   let emailFailed = false
   let message = `Cliente ${customer.fullName} registrado correctamente.`
@@ -226,4 +219,58 @@ export async function createCustomerContact(input: unknown): Promise<CreateCusto
     emailFailed,
     message,
   }
+}
+
+type CustomerChange = { ok: true; customer: CustomerContactRecord } | { ok: false; message: string }
+
+export async function updateCustomerContact(id: string, input: unknown): Promise<CustomerChange> {
+  await requireAdminUser('/dashboard?modulo=customers')
+  const supabase = createAdminClient()
+  const parsed = customerContactSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message }
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: 'Cliente inválido.' }
+
+  const { data: current, error: readError } = await supabase.from('customer_contacts')
+    .select('email, auth_user_id').eq('id', id).single()
+  if (readError || !current) return { ok: false, message: 'No se encontró la ficha del cliente.' }
+  const values = parsed.data
+  const email = values.email?.toLowerCase() || null
+  if (current.auth_user_id && email !== (current.email?.toLowerCase() ?? null)) {
+    return { ok: false, message: 'El correo de la cuenta de acceso debe conservarse.' }
+  }
+
+  const { data, error } = await supabase.from('customer_contacts').update({
+    first_name: values.firstName, last_name: values.lastName || null,
+    email, phone: values.phone || null,
+    notes: values.notes || null, updated_at: new Date().toISOString(),
+  }).eq('id', id).select(customerContactFields).single()
+  if (error || !data) return { ok: false, message: 'No se pudo guardar la ficha.' }
+  return { ok: true, customer: toCustomerContact(data) }
+}
+
+export async function setCustomerSuspended(id: string, suspended: boolean): Promise<CustomerChange> {
+  await requireAdminUser('/dashboard?modulo=customers')
+  const supabase = createAdminClient()
+  if (!z.string().uuid().safeParse(id).success || typeof suspended !== 'boolean') {
+    return { ok: false, message: 'Solicitud inválida.' }
+  }
+  const { data: current, error: readError } = await supabase.from('customer_contacts')
+    .select('auth_user_id, suspended_at').eq('id', id).single()
+  if (readError || !current) return { ok: false, message: 'No se encontró la ficha del cliente.' }
+  if (current.auth_user_id) {
+    const admin = createAdminClient()
+    const { data: profile } = await admin.from('profiles').select('role').eq('id', current.auth_user_id).single()
+    if (profile?.role !== 'customer') return { ok: false, message: 'La cuenta vinculada no es de cliente.' }
+    const { error } = await admin.auth.admin.updateUserById(current.auth_user_id, {
+      ban_duration: suspended ? '876000h' : 'none',
+    })
+    if (error) return { ok: false, message: 'No se pudo cambiar el estado de la cuenta de acceso.' }
+  }
+  const now = new Date().toISOString()
+  const { data, error } = await supabase.from('customer_contacts').update({
+    suspended_at: suspended ? current.suspended_at ?? now : null,
+    updated_at: now,
+  }).eq('id', id).select(customerContactFields).single()
+  if (error || !data) return { ok: false, message: 'No se pudo guardar el estado de la ficha. Volvé a intentar.' }
+  return { ok: true, customer: toCustomerContact(data) }
 }

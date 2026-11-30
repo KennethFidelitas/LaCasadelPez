@@ -40,6 +40,7 @@ import {
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { CreditManagement } from '@/components/admin/credit-management'
+import { CustomerContactControls } from '@/components/admin/customer-contact-controls'
 import { GestionApartados } from '@/components/admin/GestionApartados'
 import { DialogoAjusteStock } from '@/components/inventario/dialogo-ajuste-stock'
 import { DialogoSelectorTipoAlta } from '@/components/inventario/dialogo-selector-tipo-alta'
@@ -1633,7 +1634,7 @@ export function AdminDashboard({
                         <div key={customer.id} className="rounded-lg border p-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-medium text-foreground">{customer.fullName}</p>
-                            <Badge variant="secondary">Cliente</Badge>
+                            <Badge variant={customer.suspendedAt ? 'destructive' : 'secondary'}>{customer.suspendedAt ? 'Suspendido' : 'Cliente'}</Badge>
                           </div>
                           <div className="mt-2 grid gap-1 text-sm text-muted-foreground">
                             <p>{customer.email || 'Sin correo registrado'}</p>
@@ -1641,6 +1642,7 @@ export function AdminDashboard({
                             <p>Creado: {formatDateTime(customer.createdAt)}</p>
                             {customer.notes && <p>Nota: {customer.notes}</p>}
                           </div>
+                          <CustomerContactControls customer={customer} onChange={(updated) => setCustomerRecords((records) => records.map((record) => record.id === updated.id ? updated : record))} />
                         </div>
                       ))
                     )}
