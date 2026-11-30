@@ -24,10 +24,16 @@ SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF current_user IN ('anon', 'authenticated') AND NEW.status <> 'cotizado' THEN
-      RAISE EXCEPTION 'Las órdenes nuevas se registran sin confirmar.' USING ERRCODE = '23514';
+    NEW.status := 'cotizado';
+    IF jsonb_typeof(NEW.config) = 'object' THEN
+      NEW.config := NEW.config - 'payment_verification';
     END IF;
     RETURN NEW;
+  END IF;
+
+  IF current_user <> 'service_role'
+     AND (NEW.config -> 'payment_verification') IS DISTINCT FROM (OLD.config -> 'payment_verification') THEN
+    RAISE EXCEPTION 'La verificación del pago solo se registra desde la aprobación administrativa.' USING ERRCODE = '23514';
   END IF;
 
   IF OLD.status = 'cotizado' AND NEW.status NOT IN ('cotizado', 'cancelado') THEN
@@ -46,6 +52,6 @@ $$;
 
 DROP TRIGGER IF EXISTS trigger_enforce_production_order_approval ON public.production_orders;
 CREATE TRIGGER trigger_enforce_production_order_approval
-  BEFORE INSERT OR UPDATE OF status ON public.production_orders
+  BEFORE INSERT OR UPDATE OF status, config ON public.production_orders
   FOR EACH ROW EXECUTE FUNCTION public.enforce_production_order_approval();
 REVOKE EXECUTE ON FUNCTION public.enforce_production_order_approval() FROM PUBLIC, anon, authenticated;
