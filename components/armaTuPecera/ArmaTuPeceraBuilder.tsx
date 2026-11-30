@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle, Fish as FishIcon, Lightbulb, Minus, Package, Plus, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import { useCart } from '@/lib/cart-context'
 import { StepSection } from './StepSection'
 import { ResumenSidebar } from './ResumenSidebar'
 import { VistaPecera3D } from './VistaPecera3D'
@@ -67,6 +68,7 @@ function normalizeDraft(draft: Partial<ArmaTuPeceraStateExtended>): ArmaTuPecera
 }
 
 export function ArmaTuPeceraBuilder() {
+  const { addAquariumQuote } = useCart()
   const [state, setState] = useState<ArmaTuPeceraStateExtended>(INITIAL_STATE)
   const [hasDraft, setHasDraft] = useState(false)
 
@@ -315,6 +317,34 @@ export function ArmaTuPeceraBuilder() {
           ? current.selectedIluminacionId : null,
       }
     })
+  }
+
+  const aquarium = state.mode === 'prediseno' ? selectedPrediseno : selectedPecera
+  const waterType = state.waterType
+  const canAddQuote = Boolean(state.mode && waterType && aquarium && litrosBase > 0 && total > 0 && litrosUsados <= litrosBase &&
+    (state.mode === 'prediseno' ? selectedPrediseno?.waterType.includes(waterType) : selectedFiltro) &&
+    fishItems.every(({ fish, qty }, index) => (
+      Number.isInteger(qty) && qty > 0 && qty <= fish.maxQuantity && fish.waterType === waterType &&
+      fishItems.slice(index + 1).every(({ fish: other }) => !fishConflict(fish, other))
+    )))
+
+  function handleAddToCart() {
+    if (!canAddQuote || !aquarium || !waterType) return
+    const parts = [
+      aquarium,
+      state.mode === 'personalizada' ? selectedFiltro : null,
+      selectedIluminacion,
+      ...accesoriosActivos,
+    ].flatMap((part) => part ? [{ name: part.name, quantity: 1, unitPrice: part.price }] : [])
+    addAquariumQuote({
+      id: crypto.randomUUID(),
+      name: aquarium.name,
+      dimensions: aquarium.dimensions,
+      liters: litrosBase,
+      waterType,
+      components: [...parts, ...fishItems.map(({ fish, qty }) => ({ name: fish.name, quantity: qty, unitPrice: fish.price }))],
+    })
+    toast.success('Presupuesto de pecera añadido al carrito.')
   }
 
   const step0Done = state.mode !== null
@@ -674,6 +704,8 @@ export function ArmaTuPeceraBuilder() {
               onLoadDraft={handleLoadDraft}
               onClearDraft={handleClearDraft}
               onPrint={handlePrint}
+              onAddToCart={handleAddToCart}
+              canAddToCart={canAddQuote}
               hasDraft={hasDraft}
             />
           </div>
