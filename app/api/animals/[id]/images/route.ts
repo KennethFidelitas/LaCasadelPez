@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
+import { isStaffRole } from "@/lib/auth/session"
 
 const BUCKET = "animal-images"
 const MAX_IMAGES = 5
@@ -30,6 +31,15 @@ export async function POST(
 
   if (!user) {
     return NextResponse.json({ error: "Debe iniciar sesión." }, { status: 401 })
+  }
+
+  const { data: profile, error: profileError } = await supabaseUser
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle()
+  if (profileError || !isStaffRole(profile?.role)) {
+    return NextResponse.json({ error: "No autorizado." }, { status: 403 })
   }
 
   const formData = await request.formData()

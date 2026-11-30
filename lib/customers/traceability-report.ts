@@ -4,6 +4,7 @@
 // RF-CL-0010: Reporte consolidado de trazabilidad de pedidos y pagos de un cliente
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requireStaffUser } from '@/lib/auth/session'
 
 export interface TraceabilityFilters {
   userId?: string
@@ -48,6 +49,7 @@ export interface TraceabilityReportData {
 export async function getTraceabilityReport(
   filters: TraceabilityFilters,
 ): Promise<{ data: TraceabilityReportData | null; error: string | null }> {
+  await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
   if (!filters.userId && !filters.customerEmail) {

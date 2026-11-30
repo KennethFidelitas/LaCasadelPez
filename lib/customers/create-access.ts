@@ -11,6 +11,7 @@
 //   5. Retornar resultado con manejo de cada caso de error
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAdminUser } from '@/lib/auth/session'
 import { sendWelcomeAccessEmail } from '@/lib/email/sender'
 import { getSiteUrl } from '@/lib/site-url'
 
@@ -24,6 +25,7 @@ export async function createClientAccess(params: {
   lastName?: string
   phone?: string
 }): Promise<CreateAccessResult> {
+  await requireAdminUser('/admin')
   const supabase = createAdminClient()
 
   // ── Caso 2: Verificar usuario duplicado ──────────────────────────────────
