@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { z } from 'zod'
+
 import { createClient } from '@/lib/supabase/server'
 import type { CustomerOrder } from './types'
 
@@ -38,6 +40,7 @@ export async function getCustomerOrderById(
   userId: string,
   orderId: string,
 ): Promise<CustomerOrder | null> {
+  if (!z.string().uuid().safeParse(orderId).success) return null
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('orders')
