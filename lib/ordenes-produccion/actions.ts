@@ -12,6 +12,7 @@ export async function listarOrdenes(params?: {
   payment_status?: string
   buscar?: string
 }) {
+  await requireStaffUser('/dashboard/ordenes-produccion')
   const supabase = createAdminClient()
 
   let query = supabase
@@ -37,6 +38,7 @@ export async function listarOrdenes(params?: {
 }
 
 export async function obtenerReporteOrdenesProduccion() {
+  await requireStaffUser('/dashboard/ordenes-produccion/reporte')
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('production_orders')
@@ -49,6 +51,7 @@ export async function obtenerReporteOrdenesProduccion() {
 }
 
 export async function obtenerOrden(id: string) {
+  await requireStaffUser('/dashboard/ordenes-produccion')
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('production_orders')
@@ -91,6 +94,7 @@ export async function actualizarOrden(id: string, input: unknown) {
 }
 
 export async function eliminarOrden(id: string) {
+  await requireStaffUser('/dashboard/ordenes-produccion')
   const supabase = createAdminClient()
   const { error } = await supabase
     .from('production_orders')

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import { requireStaffUser } from '@/lib/auth/session'
 import {
   productoSchema,
@@ -23,12 +22,9 @@ export type RegistrarEntradaInventarioInput = EntradaItemValues & {
 // animal_id o product_id — inventory e inventory_entries soportan ambos
 // (ver scripts/001_core_schema.sql y scripts/011_inventory_entries_product_support.sql).
 export async function registrarEntradaInventario(input: RegistrarEntradaInventarioInput) {
+  const { user } = await requireStaffUser('/inventario/registro-entrada')
   const supabase = createAdminClient()
   const idColumn = input.itemType === 'animal' ? 'animal_id' : 'product_id'
-
-  // 0. Usuario autenticado, para registered_by (trazabilidad contable)
-  const authClient = await createClient()
-  const { data: { user } } = await authClient.auth.getUser()
 
   // 1. Obtener el stock actual del ítem
   const { data: inventario, error: errorInventario } = await supabase
@@ -52,7 +48,7 @@ export async function registrarEntradaInventario(input: RegistrarEntradaInventar
       supplier: input.supplier ?? null,
       entry_date: input.entry_date,
       notes: input.notes ?? null,
-      registered_by: user?.id ?? null,
+      registered_by: user.id,
     })
     .select('id')
     .single()
@@ -169,12 +165,9 @@ export async function registrarMuerteAnimal(
 export async function registrarSalidaProducto(
   data: SalidaProductoValues & { productId: string },
 ): Promise<{ success: boolean; error?: string }> {
+  const { user } = await requireStaffUser('/dashboard')
   try {
     const supabase = createAdminClient()
-
-    // 1. Obtener usuario autenticado
-    const authClient = await createClient()
-    const { data: { user } } = await authClient.auth.getUser()
 
     // 2. Obtener stock actual del producto
     const { data: inventario, error: errorInventario } = await supabase
@@ -205,7 +198,7 @@ export async function registrarSalidaProducto(
         entry_date: data.recorded_at,
         reason: data.reason,
         notes: data.notes ?? null,
-        registered_by: user?.id ?? null,
+        registered_by: user.id,
       })
       .select('id')
       .single()
@@ -411,6 +404,7 @@ export async function actualizarProducto(
   keptImages: string[],
   newImages: File[],
 ): Promise<{ success: boolean; error?: string }> {
+  await requireStaffUser('/dashboard')
   try {
     const supabase = createAdminClient()
 

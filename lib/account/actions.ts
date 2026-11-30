@@ -40,16 +40,6 @@ export async function updateAccountProfile(input: unknown): Promise<UpdateAccoun
   }
 
   const payload = parsed.data
-  const { data: currentProfile, error: currentProfileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  if (currentProfileError) {
-    return { ok: false, message: currentProfileError.message }
-  }
-
   const { error } = await supabase.from('profiles').upsert(
     {
       id: user.id,
@@ -57,7 +47,6 @@ export async function updateAccountProfile(input: unknown): Promise<UpdateAccoun
       first_name: payload.firstName,
       last_name: payload.lastName || null,
       phone: payload.phone || null,
-      role: currentProfile?.role ?? 'customer',
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'id' },

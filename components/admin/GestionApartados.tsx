@@ -135,7 +135,6 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
                   <AlertaRow
                     key={alerta.id}
                     alerta={alerta}
-                    adminUserId={adminUserId}
                     onResolved={cargar}
                   />
                 ))}
@@ -299,7 +298,6 @@ function ApartadoRow({
           {isActive && (
             <CancelarApartadoDialog
               apartado={apartado}
-              adminUserId={adminUserId}
               onCancelled={onCancelled}
             />
           )}
@@ -466,10 +464,9 @@ function FinalizarApartadoButton({
 // ─── Dialog de cancelación ────────────────────────────────────────────────────
 
 function CancelarApartadoDialog({
-  apartado, adminUserId, onCancelled,
+  apartado, onCancelled,
 }: {
   apartado: Apartado
-  adminUserId: string
   onCancelled: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -484,7 +481,7 @@ function CancelarApartadoDialog({
     if (!reason.trim()) { setError('El motivo de cancelación es obligatorio.'); return }
     setLoading(true)
     setError(null)
-    const { error: err } = await cancelarApartado(apartado.id, adminUserId, reason)
+    const { error: err } = await cancelarApartado(apartado.id, reason)
     setLoading(false)
     if (err) { setError(err); return }
     setSuccess(true)
@@ -564,10 +561,9 @@ function CancelarApartadoDialog({
 // ─── Fila de alerta ───────────────────────────────────────────────────────────
 
 function AlertaRow({
-  alerta, adminUserId, onResolved,
+  alerta, onResolved,
 }: {
   alerta: ApartadoAlert
-  adminUserId: string
   onResolved: () => void
 }) {
   const [loading, setLoading] = useState(false)
@@ -583,7 +579,7 @@ function AlertaRow({
   async function handleResolve() {
     setLoading(true)
     try {
-      await resolverAlerta(alerta.id, adminUserId)
+      await resolverAlerta(alerta.id)
       onResolved()
     } catch (e) {
       console.error(e)
