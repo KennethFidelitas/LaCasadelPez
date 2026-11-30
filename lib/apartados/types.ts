@@ -17,6 +17,8 @@ export interface Apartado {
   customer_email: string | null
   customer_phone: string
   item_type: ApartadoItemType
+  product?: { name: string } | null
+  animal?: { name: string } | null
   product_id: string | null
   animal_id: string | null
   quantity: number
