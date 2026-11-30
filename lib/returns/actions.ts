@@ -70,14 +70,16 @@ export async function createReturnRequest(input: unknown) {
     if (itemError || !item) throw new Error('El artículo seleccionado no pertenece a este pedido.')
   }
 
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from('return_requests')
     .select('id')
     .eq('order_id', payload.orderId)
     .eq('user_id', user.id)
     .in('status', ['pendiente', 'aprobada'])
+    .limit(1)
     .maybeSingle()
 
+  if (existingError) throw new Error('No se pudo comprobar si ya hay una solicitud de devolución.')
   if (existing) throw new Error('Ya existe una solicitud de devolución activa para este pedido.')
 
   const { data, error } = await supabase
@@ -94,6 +96,7 @@ export async function createReturnRequest(input: unknown) {
     .select('id')
     .single()
 
+  if (error?.code === '23505') throw new Error('Ya existe una solicitud de devolución activa para este pedido.')
   if (error) throw new Error(error.message)
 
   revalidatePath('/cuenta')
