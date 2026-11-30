@@ -67,8 +67,8 @@ import {
   type AlertConfig,
   type AlertKey,
   DEFAULT_ALERT_CONFIGS,
-  loadAlertConfig,
 } from '@/lib/dashboard-alerts-config'
+import { loadAlertConfig } from '@/lib/dashboard-alerts-actions'
 import { formatDateTime, formatPrice } from '@/lib/format'
 import { createPosSale, getPosCashSession, setPosCashSession } from '@/lib/pos/actions'
 import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from '@/lib/pos/types'
@@ -187,7 +187,11 @@ export function AdminDashboard({
   const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS)
 
   useEffect(() => {
-    setAlertConfigs(loadAlertConfig())
+    let active = true
+    void loadAlertConfig().then((result) => {
+      if (active && result.ok) setAlertConfigs(result.configs)
+    }).catch(() => { /* Se mantienen los valores por defecto. */ })
+    return () => { active = false }
   }, [])
 
   function isAlertEnabled(key: AlertKey): boolean {
@@ -820,7 +824,7 @@ export function AdminDashboard({
                           <CardTitle>Alertas de hoy</CardTitle>
                           <CardDescription>Lo que el administrador deberia revisar primero.</CardDescription>
                         </div>
-                        <DashboardAlertConfig onConfigChange={setAlertConfigs} />
+                        <DashboardAlertConfig value={alertConfigs} onConfigChange={setAlertConfigs} />
                       </div>
                     </CardHeader>
                     <CardContent className="grid gap-3">

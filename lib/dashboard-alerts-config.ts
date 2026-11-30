@@ -62,26 +62,10 @@ export const DEFAULT_ALERT_CONFIGS: AlertConfig[] = [
   },
 ]
 
-const STORAGE_KEY = 'dashboard-alert-config'
-
-export function loadAlertConfig(): AlertConfig[] {
-  if (typeof window === 'undefined') return DEFAULT_ALERT_CONFIGS
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return DEFAULT_ALERT_CONFIGS
-    const parsed: Partial<Record<AlertKey, boolean>> = JSON.parse(saved)
-    return DEFAULT_ALERT_CONFIGS.map(cfg => ({
-      ...cfg,
-      enabled: parsed[cfg.key] ?? cfg.enabled,
-    }))
-  } catch {
-    return DEFAULT_ALERT_CONFIGS
-  }
-}
-
-export function saveAlertConfig(configs: AlertConfig[]): void {
-  if (typeof window === 'undefined') return
-  const map: Partial<Record<AlertKey, boolean>> = {}
-  configs.forEach(c => { map[c.key] = c.enabled })
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+export function parseAlertConfig(settings: unknown): AlertConfig[] {
+  const values = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {}
+  return DEFAULT_ALERT_CONFIGS.map((config) => ({
+    ...config,
+    enabled: typeof values[config.key] === 'boolean' ? values[config.key] as boolean : config.enabled,
+  }))
 }
