@@ -37,7 +37,7 @@ export function StoreHeader({ showAdminLink = false, isLoggedIn = false, socialU
   const [searchOpen, setSearchOpen] = useState(false)
   const router = useRouter()
   const { totalItems, openCart } = useCart()
-  const navigationItems = showAdminLink || !isLoggedIn
+  const navigationItems = showAdminLink && isLoggedIn
     ? [...navigation, { name: 'Administración', href: '/dashboard' }]
     : navigation
 
