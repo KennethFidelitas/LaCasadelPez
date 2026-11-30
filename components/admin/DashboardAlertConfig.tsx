@@ -18,10 +18,11 @@ import { saveAlertConfig } from '@/lib/dashboard-alerts-actions'
 
 interface Props {
   value: AlertConfig[]
+  disabled?: boolean
   onConfigChange: (configs: AlertConfig[]) => void
 }
 
-export function DashboardAlertConfig({ value, onConfigChange }: Props) {
+export function DashboardAlertConfig({ value, onConfigChange, disabled = false }: Props) {
   const [open, setOpen] = useState(false)
   const [configs, setConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS)
   const [pending, setPending] = useState(false)
@@ -64,7 +65,7 @@ export function DashboardAlertConfig({ value, onConfigChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button variant="outline" size="sm" className="gap-2" disabled={disabled}>
           <Settings2 className="h-4 w-4" />
           Configurar alertas
           <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium">
