@@ -2,7 +2,7 @@ type InventoryRow = { quantity: number | null; low_stock_threshold?: number | nu
 
 export function withInventoryStock<T extends { low_stock_threshold: number }>(
   item: T & { inventory?: InventoryRow[] | null },
-): T {
+): T & { stock_quantity: number } {
   const inventory = item.inventory ?? []
   return {
     ...item,

@@ -70,6 +70,7 @@ import {
 } from '@/lib/dashboard-alerts-config'
 import { loadAlertConfig } from '@/lib/dashboard-alerts-actions'
 import { formatDateTime, formatPrice } from '@/lib/format'
+import { withInventoryStock } from '@/lib/catalog/inventory'
 import { createPosSale, getPosCashSession, setPosCashSession } from '@/lib/pos/actions'
 import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from '@/lib/pos/types'
 import type { ReporteOrdenesProduccion } from '@/lib/ordenes-produccion/report'
@@ -131,14 +132,6 @@ const modules = [
   label: string
   icon: React.ComponentType<{ className?: string }>
 }>
-
-const initialInventory: InventoryItem[] = [
-  { id: 'i1', type: 'product', name: 'Acuario 80L', sku: 'ACU-080', category: 'Peceras', stock: 4, min: 3, location: 'Bodega A', cost: 162000 },
-  { id: 'i2', type: 'product', name: 'Filtro Canister 1200', sku: 'FIL-1200', category: 'Filtracion', stock: 7, min: 5, location: 'Bodega B', cost: 89000 },
-  { id: 'i3', type: 'product', name: 'Termometro Digital', sku: 'TMP-DIG', category: 'Temperatura', stock: 2, min: 6, location: 'Mostrador', cost: 4500 },
-  { id: 'i4', type: 'animal', name: 'Betta Halfmoon', sku: 'PZ-BET', category: 'Peces', stock: 3, min: 4, location: 'Area viva', cost: 7000 },
-  { id: 'i5', type: 'product', name: 'Alimento Premium', sku: 'ALI-PRM', category: 'Alimento', stock: 15, min: 8, location: 'Bodega C', cost: 8200 },
-]
 
 const productionQueue: ProductionItem[] = [
   { id: 'PEC-220', client: 'Carlos Araya', model: 'Pecera 120x50x60', progress: 25, stage: 'Corte' },
@@ -208,6 +201,8 @@ export function AdminDashboard({
   }, [])
 
   const cargarInventario = useCallback(async () => {
+    setInventarioLoading(true)
+    setInventoryError(false)
     type CatalogRow = {
       id: string
       name: string
@@ -221,17 +216,22 @@ export function AdminDashboard({
       'id, name, sku, cost, category:categories(name), inventory(quantity, location, low_stock_threshold)'
 
     function mapCatalogRow(type: InventoryItem['type']) {
-      return (row: CatalogRow): InventoryItem => ({
-        id: row.id,
-        type,
-        name: row.name,
-        sku: row.sku,
-        category: row.category?.name ?? '—',
-        stock: row.inventory?.[0]?.quantity ?? 0,
-        min: row.inventory?.[0]?.low_stock_threshold ?? 5,
-        location: row.inventory?.[0]?.location ?? '—',
-        cost: row.cost ?? 0,
-      })
+      return (row: CatalogRow): InventoryItem => {
+        const inventory = row.inventory ?? []
+        const { stock_quantity, low_stock_threshold } = withInventoryStock({ inventory, low_stock_threshold: 5 })
+        const locations = new Set(inventory.flatMap(({ location }) => location ? [location] : []))
+        return {
+          id: row.id,
+          type,
+          name: row.name,
+          sku: row.sku,
+          category: row.category?.name ?? '—',
+          stock: stock_quantity,
+          min: low_stock_threshold,
+          location: [...locations].join(', ') || '—',
+          cost: row.cost ?? 0,
+        }
+      }
     }
 
     try {
@@ -260,7 +260,8 @@ export function AdminDashboard({
       setInventoryItems(items)
     } catch (err) {
       console.error('Error al cargar inventario:', err)
-      setInventoryItems(initialInventory)
+      setInventoryItems([])
+      setInventoryError(true)
     } finally {
       setInventarioLoading(false)
     }
@@ -294,6 +295,7 @@ export function AdminDashboard({
   const [isApartando, startApartando] = useTransition()
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
   const [inventarioLoading, setInventarioLoading] = useState(true)
+  const [inventoryError, setInventoryError] = useState(false)
   const [inventorySearch, setInventorySearch] = useState('')
   const [orders, setOrders] = useState(sales)
   const [summary, setSummary] = useState(salesSummary)
@@ -748,9 +750,9 @@ export function AdminDashboard({
                   />
                   <OverviewCard
                     title="Inventario bajo"
-                    value={String(businessKpis.lowStockItems.length)}
+                    value={inventoryError || inventarioLoading ? '—' : String(businessKpis.lowStockItems.length)}
                     icon={Boxes}
-                    detail={`${formatPrice(businessKpis.inventoryValue)} en valor de inventario visible`}
+                    detail={inventoryError ? 'No se pudo cargar el inventario.' : `${formatPrice(businessKpis.inventoryValue)} en valor de inventario visible`}
                   />
                   <OverviewCard
                     title="Produccion activa"
@@ -852,7 +854,7 @@ export function AdminDashboard({
                           detail={`${formatPrice(businessKpis.productionBalance)} pendiente de cobrar en produccion activa.`}
                         />
                       )}
-                      {isAlertEnabled('stock_minimo') && (
+                      {isAlertEnabled('stock_minimo') && !inventoryError && !inventarioLoading && (
                         <AlertRow
                           title={`${businessKpis.lowStockItems.length} articulos con stock bajo`}
                           detail={
@@ -1359,10 +1361,17 @@ export function AdminDashboard({
                               Cargando inventario…
                             </TableCell>
                           </TableRow>
+                        ) : inventoryError ? (
+                          <TableRow>
+                            <TableCell colSpan={8} className="py-8 text-center">
+                              <p role="alert" className="text-sm">No se pudo cargar el inventario.</p>
+                              <Button variant="outline" size="sm" className="mt-3" onClick={cargarInventario}>Reintentar</Button>
+                            </TableCell>
+                          </TableRow>
                         ) : filteredInventory.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                              {inventorySearch ? 'Sin resultados para la búsqueda.' : 'No hay animales en inventario.'}
+                              {inventorySearch ? 'Sin resultados para la búsqueda.' : 'No hay artículos en inventario.'}
                             </TableCell>
                           </TableRow>
                         ) : filteredInventory.map((item) => (

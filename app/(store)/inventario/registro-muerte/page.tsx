@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withInventoryStock } from '@/lib/catalog/inventory'
 import { FormularioMuerte } from '@/components/inventario/formulario-muerte'
 import { Skeleton } from '@/components/ui/display/skeleton'
 
@@ -20,9 +21,13 @@ async function cargarAnimalesConStock() {
   if (error) throw new Error(error.message)
 
   // Solo animales con al menos 1 unidad en inventario
-  return (data ?? []).filter(
-    (animal) => (animal.inventory?.[0]?.quantity ?? 0) > 0,
-  )
+  return (data ?? [])
+    .map(({ inventory, ...animal }) => ({
+      ...animal,
+      stock: withInventoryStock({ inventory, low_stock_threshold: 5 }).stock_quantity,
+      locations: [...new Set((inventory ?? []).flatMap(({ location }) => location ? [location] : []))],
+    }))
+    .filter(({ stock }) => stock > 0)
 }
 
 // ─── Sección con datos (componente async interno) ─────────────────────────────
