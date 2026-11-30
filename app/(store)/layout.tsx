@@ -1,5 +1,6 @@
 import { CartProvider } from '@/lib/cart-context'
 import { StoreHeader } from '@/components/store/header'
+import { StoreAssistant } from '@/components/store/store-assistant'
 import { StoreFooter } from '@/components/store/footer'
 import { CartDrawer } from '@/components/store/cart-drawer'
 import { Toaster } from '@/components/ui/feedback/sonner'
@@ -42,6 +43,7 @@ export default async function StoreLayout({
         <main className="flex-1">{children}</main>
         <StoreFooter />
         <CartDrawer />
+        <StoreAssistant whatsapp={socialUrls.whatsapp} />
         <Toaster richColors position="bottom-right" />
       </div>
     </CartProvider>
