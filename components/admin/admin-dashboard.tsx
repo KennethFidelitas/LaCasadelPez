@@ -178,11 +178,18 @@ export function AdminDashboard({
   const [activeModule, setActiveModule] = useState<ModuleKey>('overview')
   const [activeOrdersTab, setActiveOrdersTab] = useState<'comprobantes' | 'historial'>('comprobantes')
   const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS)
+  const [alertCounts, setAlertCounts] = useState<{ recentMortality: number | null; expiringReservations: number | null }>()
+  const [alertPreferencesReady, setAlertPreferencesReady] = useState(false)
 
   useEffect(() => {
     let active = true
     void loadAlertConfig().then((result) => {
-      if (active && result.ok) setAlertConfigs(result.configs)
+      if (!active) return
+      setAlertCounts(result.counts)
+      if (result.ok) {
+        setAlertConfigs(result.configs)
+        setAlertPreferencesReady(true)
+      }
     }).catch(() => { /* Se mantienen los valores por defecto. */ })
     return () => { active = false }
   }, [])
@@ -826,7 +833,7 @@ export function AdminDashboard({
                           <CardTitle>Alertas de hoy</CardTitle>
                           <CardDescription>Lo que el administrador deberia revisar primero.</CardDescription>
                         </div>
-                        <DashboardAlertConfig value={alertConfigs} onConfigChange={setAlertConfigs} />
+                        <DashboardAlertConfig value={alertConfigs} onConfigChange={setAlertConfigs} disabled={!alertPreferencesReady} />
                       </div>
                     </CardHeader>
                     <CardContent className="grid gap-3">
@@ -864,16 +871,16 @@ export function AdminDashboard({
                           }
                         />
                       )}
-                      {isAlertEnabled('apartados_vencen') && (
+                      {isAlertEnabled('apartados_vencen') && alertCounts && (
                         <AlertRow
-                          title={`${businessKpis.customersCount} clientes registrados`}
-                          detail="Usar clientes y apartados para dar seguimiento comercial."
+                          title={alertCounts.expiringReservations === null ? 'Apartados por vencer' : `Apartados por vencer: ${alertCounts.expiringReservations}`}
+                          detail={alertCounts.expiringReservations === null ? 'No se pudieron cargar los apartados.' : 'Apartados activos con vencimiento en los próximos tres días.'}
                         />
                       )}
-                      {isAlertEnabled('mortalidad_reciente') && (
+                      {isAlertEnabled('mortalidad_reciente') && alertCounts && (
                         <AlertRow
-                          title={`${businessKpis.pendingReturns} devoluciones pendientes`}
-                          detail={`${formatPrice(returnSummary.totalRefund)} acumulado en solicitudes de reembolso.`}
+                          title={alertCounts.recentMortality === null ? 'Mortalidad reciente' : `Registros de mortalidad: ${alertCounts.recentMortality}`}
+                          detail={alertCounts.recentMortality === null ? 'No se pudieron cargar los registros.' : 'Bajas registradas durante las últimas 24 horas.'}
                         />
                       )}
                       {alertConfigs.length > 0 && alertConfigs.every(c => !c.enabled) && (
