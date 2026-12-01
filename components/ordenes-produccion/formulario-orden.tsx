@@ -38,6 +38,8 @@ interface FormularioOrdenProps {
 export function FormularioOrden({ orden }: FormularioOrdenProps) {
   const router = useRouter()
   const modoEdicion = !!orden
+  const allowedStatuses = !orden ? ['cotizado'] as const : orden.status === 'cotizado'
+    ? ['cotizado', 'cancelado'] as const : PRODUCTION_STATUSES
 
   const {
     register,
@@ -100,7 +102,7 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
       router.refresh()
     } catch (err) {
       toast.error(
-        modoEdicion ? 'No se pudo actualizar la orden' : 'No se pudo crear la orden',
+        err instanceof Error ? err.message : modoEdicion ? 'No se pudo actualizar la orden' : 'No se pudo crear la orden',
       )
       console.error(err)
     }
@@ -377,6 +379,7 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
             <Label>Estado de producción</Label>
             <Select
               defaultValue={orden?.status ?? 'cotizado'}
+              disabled={!modoEdicion}
               onValueChange={(v) =>
                 setValue('status', v as OrdenProduccionValues['status'])
               }
@@ -385,13 +388,16 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {PRODUCTION_STATUSES.map((s) => (
+                {allowedStatuses.map((s) => (
                   <SelectItem key={s} value={s}>
                     {STATUS_LABELS[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {(!orden || orden.status === 'cotizado') && (
+              <p className="text-xs text-muted-foreground">Un administrador confirma la orden después de verificar el pago recibido.</p>
+            )}
           </div>
 
           <div className="space-y-1.5">

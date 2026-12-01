@@ -17,7 +17,7 @@ export const PAYMENT_STATUSES = [
 ] as const
 
 export const STATUS_LABELS: Record<typeof PRODUCTION_STATUSES[number], string> = {
-  cotizado: 'Cotizado',
+  cotizado: 'Sin confirmar',
   confirmado: 'Confirmado',
   en_produccion: 'En producción',
   listo: 'Listo',
