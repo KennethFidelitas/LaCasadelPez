@@ -164,6 +164,6 @@ export type ProductoValues = z.infer<typeof productoSchema>
 // desde este formulario, solo desde el modal de Stock (Entrada/Salida), para
 // no perder el rastro de auditoría en inventory_entries.
 
-export const editarProductoSchema = datosProductoSchema.omit({ quantity: true })
+export const editarProductoSchema = productoSchema.omit({ quantity: true })
 
 export type EditarProductoValues = z.infer<typeof editarProductoSchema>

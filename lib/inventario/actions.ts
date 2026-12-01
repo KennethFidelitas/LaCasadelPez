@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
 import {
+  editarProductoSchema,
   productoSchema,
   registroMuerteSchema,
   type EntradaItemValues,
@@ -92,58 +93,20 @@ export async function registrarMuerteAnimal(
   try {
     const supabase = createAdminClient()
 
-    // 2. Obtener stock actual del animal
-    const { data: inventario, error: errorInventario } = await supabase
-      .from('inventory')
-      .select('id, quantity')
-      .eq('animal_id', data.animal_id)
-      .single()
-
-    if (errorInventario) {
-      return { success: false, error: 'No se encontró el inventario del animal.' }
-    }
-
-    // 3. Validar que la cantidad no supere el stock actual
-    if (data.quantity > inventario.quantity) {
-      return {
-        success: false,
-        error: `La cantidad ingresada (${data.quantity}) supera el stock actual (${inventario.quantity}).`,
-      }
-    }
-
-    // 4. Registrar en animal_mortality
-    const { data: record, error: errorMuerte } = await supabase.from('animal_mortality').insert({
+    // El disparador descuenta el stock dentro de la misma transacción que la baja.
+    const { error: errorMuerte } = await supabase.from('animal_mortality').insert({
       animal_id: data.animal_id,
       quantity: data.quantity,
       reason: data.reason,
       notes: data.notes ?? null,
       recorded_by: user.id,
       recorded_at: data.recorded_at,
-    }).select('id').single()
+    })
 
     if (errorMuerte) {
       return { success: false, error: `Error al registrar la baja: ${errorMuerte.message}` }
     }
 
-    // 5. Restar la cantidad del stock en inventory
-    const { data: updated, error: errorUpdate } = await supabase
-      .from('inventory')
-      .update({ quantity: inventario.quantity - data.quantity })
-      .eq('id', inventario.id)
-      .eq('quantity', inventario.quantity)
-      .select('id')
-      .maybeSingle()
-
-    if (errorUpdate || !updated) {
-      const { error: rollbackError } = await supabase.from('animal_mortality').delete().eq('id', record.id)
-      if (rollbackError) {
-        console.error('Error al revertir el registro de mortalidad:', rollbackError)
-        return { success: false, error: 'No se pudo actualizar el stock. Revisá el historial antes de volver a registrar la baja.' }
-      }
-      return { success: false, error: errorUpdate?.message ?? 'El stock cambió. Actualizá la página antes de volver a intentar.' }
-    }
-
-    // 6. Revalidar rutas afectadas
     revalidatePath('/inventario/consultar-animales')
     revalidatePath('/inventario/registro-muerte')
     revalidatePath('/mortalidad')
@@ -400,11 +363,14 @@ export async function crearProducto(
 
 export async function actualizarProducto(
   productId: string,
-  input: EditarProductoValues,
+  values: EditarProductoValues,
   keptImages: string[],
   newImages: File[],
 ): Promise<{ success: boolean; error?: string }> {
   await requireStaffUser('/dashboard')
+  const parsed = editarProductoSchema.safeParse(values)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const input = parsed.data
   try {
     const supabase = createAdminClient()
 

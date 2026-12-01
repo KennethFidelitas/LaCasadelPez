@@ -47,7 +47,8 @@ interface AnimalConStock {
   id: string
   name: string
   sku: string
-  inventory: { quantity: number; location: string | null }[] | null
+  stock: number
+  locations: string[]
 }
 
 interface FormularioMuerteProps {
@@ -79,7 +80,7 @@ export function FormularioMuerte({ animales }: FormularioMuerteProps) {
   const animalIdSeleccionado = watch('animal_id')
   const cantidadIngresada = watch('quantity')
   const animalSeleccionado = animales.find((a) => a.id === animalIdSeleccionado)
-  const stockActual = animalSeleccionado?.inventory?.[0]?.quantity ?? null
+  const stockActual = animalSeleccionado?.stock ?? null
 
   async function onSubmit(values: RegistroMuerteValues) {
     // Guardia cliente: evita round-trip innecesario si ya supera el stock
@@ -193,9 +194,9 @@ export function FormularioMuerte({ animales }: FormularioMuerteProps) {
               <Badge variant={stockActual !== null && stockActual < 5 ? 'destructive' : 'secondary'}>
                 {stockActual ?? 0} unidades
               </Badge>
-              {animalSeleccionado.inventory?.[0]?.location && (
+              {animalSeleccionado.locations.length > 0 && (
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {animalSeleccionado.inventory[0].location}
+                  {animalSeleccionado.locations.join(', ')}
                 </span>
               )}
             </div>
