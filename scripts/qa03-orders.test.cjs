@@ -8,7 +8,7 @@ const customer = '00000000-0000-4000-8000-000000000001'
 const otherCustomer = '00000000-0000-4000-8000-000000000002'
 const ownOrder = '00000000-0000-4000-8000-000000000011'
 const otherOrder = '00000000-0000-4000-8000-000000000012'
-const order = { id: ownOrder, user_id: customer, status: 'entregado', payment_status: 'pagado', total: 5000 }
+const order = { id: ownOrder, user_id: customer, status: 'entregado', payment_status: 'pagado', total: 5000, delivered_at: new Date(Date.now() - 86_400_000).toISOString() }
 const other = { ...order, id: otherOrder, user_id: otherCustomer }
 
 function loadModule(file, createClient) {
@@ -23,15 +23,16 @@ function loadModule(file, createClient) {
     '@/lib/supabase/admin': { createAdminClient() { throw Error('Unexpected administrative client') } },
   }
   Function('require', 'module', 'exports', code)(
-    (name) => mocks[name] ?? require(name), module, module.exports,
+    (name) => name === './eligibility' ? loadModule('lib/returns/eligibility.ts', createClient) : mocks[name] ?? require(name),
+    module, module.exports,
   )
   return module.exports
 }
 
-function fixture({ returned = [], insertError = null, lookupError = null, currentUser = customer } = {}) {
+function fixture({ returned = [], insertError = null, lookupError = null, currentUser = customer, orderOverride = {} } = {}) {
   const writes = []
   const calls = []
-  const tables = { orders: [order, other], order_items: [], return_requests: returned }
+  const tables = { orders: [{ ...order, ...orderOverride }, other], order_items: [], return_requests: returned }
   async function createClient() {
     return {
       auth: { getUser: async () => ({ data: { user: currentUser ? { id: currentUser } : null } }) },
@@ -115,4 +116,23 @@ test('duplicate requests, lookup failure and concurrent duplicate insert are han
   assert.deepEqual(failing.writes, [])
   const conflict = fixture({ insertError: { code: '23505' } })
   await assert.rejects(conflict.returns.createReturnRequest(request), /Ya existe/)
+})
+
+test('returns require a recorded delivery and reject a request after the deadline', async () => {
+  for (const [orderOverride, message] of [
+    [{ status: 'enviado' }, /una vez entregado/],
+    [{ delivered_at: null }, /No hay una fecha de entrega/],
+    [{ delivered_at: '2020-01-01T00:00:00Z' }, /plazo de 15 días/],
+  ]) {
+    const { returns, writes } = fixture({ orderOverride })
+    await assert.rejects(returns.createReturnRequest(request), message)
+    assert.deepEqual(writes, [])
+  }
+})
+
+test('day fifteen ends at midnight in Costa Rica', () => {
+  const { getReturnEligibility } = loadModule('lib/returns/eligibility.ts')
+  const received = { ...order, delivered_at: '2026-12-01T05:59:59Z' }
+  assert.equal(getReturnEligibility(received, Date.parse('2026-12-16T05:59:59.999Z')).allowed, true)
+  assert.equal(getReturnEligibility(received, Date.parse('2026-12-16T06:00:00Z')).allowed, false)
 })

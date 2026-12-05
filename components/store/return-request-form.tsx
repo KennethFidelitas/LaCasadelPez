@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { toast } from 'sonner'
 import { createReturnRequest } from '@/lib/returns/actions'
+import { getReturnEligibility } from '@/lib/returns/eligibility'
 import type { CustomerReturnRequest } from '@/lib/returns/types'
 import type { CustomerOrder } from '@/components/store/order-tracking'
 import { Button } from '@/components/ui/actions/button'
@@ -35,10 +37,7 @@ export function ReturnRequestForm({ order, existingRequest }: ReturnRequestFormP
   const [details, setDetails] = useState('')
   const [isPending, startTransition] = useTransition()
 
-  const canRequest =
-    order.payment_status === 'pagado' &&
-    !['cancelado', 'reembolsado'].includes(order.status) &&
-    !existingRequest
+  const eligibility = getReturnEligibility(order)
 
   function handleSubmit() {
     startTransition(() => {
@@ -81,9 +80,12 @@ export function ReturnRequestForm({ order, existingRequest }: ReturnRequestFormP
               <p className="mt-3 text-sm">Respuesta del equipo: {existingRequest.admin_notes}</p>
             )}
           </div>
-        ) : !canRequest ? (
+        ) : !eligibility.allowed ? (
           <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            Este pedido aún no permite solicitar devolución. Debe estar pagado y activo.
+            {eligibility.message}
+            {'contact' in eligibility && (
+              <Link href="/nosotros#contacto" className="mt-2 block font-medium text-primary underline">Contactar a la tienda</Link>
+            )}
           </div>
         ) : (
           <>
