@@ -20,9 +20,13 @@ const footerLinks = {
     { name: 'Nosotros', href: '/nosotros' },
     { name: 'Contacto', href: '/nosotros#contacto' },
     { name: 'Preguntas frecuentes', href: '/preguntas-frecuentes' },
+    { name: 'Blog', href: '/blog' },
   ],
   legal: [
     { name: 'Devoluciones', href: '/devoluciones' },
+    { name: 'Términos y condiciones', href: '/terminos' },
+    { name: 'Privacidad', href: '/privacidad' },
+    { name: 'Envíos', href: '/envios' },
   ],
 }
 
