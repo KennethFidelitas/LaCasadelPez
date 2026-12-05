@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { PosReturnRequest } from '@/lib/pos/types'
 import type { CustomerReturnRequest } from './types'
+import { getReturnEligibility } from './eligibility'
 
 const returnReasonSchema = z.enum(['no_satisfecho', 'producto_danado', 'producto_incorrecto', 'otro'])
 const returnStatusSchema = z.enum(['pendiente', 'aprobada', 'rechazada'])
@@ -48,16 +49,14 @@ export async function createReturnRequest(input: unknown) {
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, user_id, status, payment_status, total')
+    .select('id, user_id, status, payment_status, total, delivered_at')
     .eq('id', payload.orderId)
     .eq('user_id', user.id)
     .single()
 
   if (orderError || !order) throw new Error('Pedido no encontrado.')
-  if (order.payment_status !== 'pagado') throw new Error('Solo podés solicitar devolución de pedidos pagados.')
-  if (['cancelado', 'reembolsado'].includes(order.status)) {
-    throw new Error('Este pedido ya no permite nuevas solicitudes de devolución.')
-  }
+  const eligibility = getReturnEligibility(order)
+  if (!eligibility.allowed) throw new Error(eligibility.message)
 
   if (payload.orderItemId) {
     const { data: item, error: itemError } = await supabase

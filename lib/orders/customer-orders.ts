@@ -15,6 +15,7 @@ const CUSTOMER_ORDER_SELECT = `
   source,
   created_at,
   updated_at,
+  delivered_at,
   order_items(id, name, sku, quantity, unit_price, total)
 `
 
