@@ -3,6 +3,9 @@
 
 import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
+import { timingSafeEqual } from 'node:crypto'
+import { isStaffRole } from '@/lib/auth/session'
+import { createClient } from '@/lib/supabase/server'
 import {
   sendLowStockAlert,
   sendOrderCancelledAlert,
@@ -20,8 +23,27 @@ export async function POST(request: Request) {
     const expectedSecret = process.env.INTERNAL_EMAIL_SECRET
     const automaticTypes = ['low_stock', 'order_cancelled', 'critical_error']
 
-    if (automaticTypes.includes(type) && expectedSecret && internalSecret !== expectedSecret) {
-      return NextResponse.json({ error: 'No autorizado.' }, { status: 401 })
+    if (automaticTypes.includes(type)) {
+      const supplied = Buffer.from(internalSecret ?? '')
+      const expected = Buffer.from(expectedSecret ?? '')
+      if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+        return NextResponse.json({ error: 'No autorizado.' }, { status: 401 })
+      }
+    } else {
+      const supabase = await createClient()
+      const { data: { user }, error: userError } = await supabase.auth.getUser()
+      if (userError || !user) {
+        return NextResponse.json({ error: 'Debés iniciar sesión.' }, { status: 401 })
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle()
+      if (profileError || !isStaffRole(profile?.role)) {
+        return NextResponse.json({ error: 'No autorizado.' }, { status: 403 })
+      }
     }
 
     switch (type) {
@@ -70,8 +92,7 @@ export async function POST(request: Request) {
       }
 
       // ── Envío genérico (uso manual desde el admin) ───────────────────────
-      case 'generic':
-      default: {
+      case 'generic': {
         const { to, subject, body: emailBody } = body
         if (!to || !subject || !emailBody) {
           return NextResponse.json({ error: 'Faltan datos: to, subject, body.' }, { status: 400 })
@@ -79,8 +100,7 @@ export async function POST(request: Request) {
 
         const apiKey = process.env.RESEND_API_KEY
         if (!apiKey) {
-          console.log('[Email generic] Sin RESEND_API_KEY:', { to, subject })
-          return NextResponse.json({ ok: true, message: 'Correo registrado en consola. Configurá RESEND_API_KEY para envío real.' })
+          return NextResponse.json({ error: 'El proveedor de correo no está configurado.' }, { status: 503 })
         }
 
         const resend = new Resend(apiKey)
@@ -95,6 +115,8 @@ export async function POST(request: Request) {
 
         return NextResponse.json({ ok: true, message: 'Correo enviado correctamente.' })
       }
+      default:
+        return NextResponse.json({ error: 'Tipo de correo inválido.' }, { status: 400 })
     }
   } catch (error) {
     console.error('[send-email] Error:', error)

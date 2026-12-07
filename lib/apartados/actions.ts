@@ -80,9 +80,9 @@ export async function crearApartado(input: CreateApartadoInput): Promise<Apartad
 
 export async function cancelarApartado(
   apartadoId: string,
-  cancelledBy: string,
   reason: string,
 ): Promise<{ error: string | null }> {
+  const { user } = await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
   // Verificar que el apartado esté activo
@@ -104,7 +104,7 @@ export async function cancelarApartado(
     .from('apartados')
     .update({
       status: 'cancelado',
-      cancelled_by: cancelledBy,
+      cancelled_by: user.id,
       cancelled_at: new Date().toISOString(),
       cancellation_reason: reason,
       updated_at: new Date().toISOString(),
@@ -214,11 +214,12 @@ export async function listarApartados(params?: {
   status?: ApartadoStatus
   buscar?: string
 }): Promise<Apartado[]> {
+  await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
   let query = supabase
     .from('apartados')
-    .select('*')
+    .select('*, product:products(name), animal:animals(name)')
     .order('created_at', { ascending: false })
 
   if (params?.status) query = query.eq('status', params.status)
@@ -236,6 +237,7 @@ export async function listarApartados(params?: {
 // ─── Listar alertas pendientes ────────────────────────────────────────────────
 
 export async function listarAlertasPendientes(): Promise<ApartadoAlert[]> {
+  await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
   const { data, error } = await supabase
@@ -252,15 +254,15 @@ export async function listarAlertasPendientes(): Promise<ApartadoAlert[]> {
 
 export async function resolverAlerta(
   alertId: string,
-  resolvedBy: string,
 ): Promise<void> {
+  const { user } = await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
   const { error } = await supabase
     .from('apartado_alerts')
     .update({
       resolved: true,
-      resolved_by: resolvedBy,
+      resolved_by: user.id,
       resolved_at: new Date().toISOString(),
     })
     .eq('id', alertId)
@@ -272,6 +274,7 @@ export async function resolverAlerta(
 // ─── Disparar generación de alertas manualmente (llamar desde cron) ──────────
 
 export async function generarAlertasVencimiento(): Promise<number> {
+  await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
   const { data, error } = await supabase.rpc('generate_apartado_alerts')
   if (error) throw new Error(error.message)

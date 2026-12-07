@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/naviga
 import { createClient } from '@/lib/supabase/client'
 import { notifySelfRegistration } from '@/lib/customers/self-register'
 import { requestPasswordReset } from '@/lib/auth/password-reset'
+import { signInWithAttemptLimit } from '@/lib/auth/sign-in-action'
 
 type AuthMode = 'login' | 'register'
 
@@ -24,7 +25,9 @@ type AuthMessage = {
 export function AuthForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirectTo = searchParams.get('redirect') || '/cuenta'
+  const requestedRedirect = searchParams.get('redirect')
+  const redirectTo = requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//') && !requestedRedirect.includes('\\')
+    ? requestedRedirect : '/cuenta'
   const supabase = createClient()
 
   const [mode, setMode] = useState<AuthMode>('login')
@@ -74,19 +77,9 @@ export function AuthForm() {
 
     try {
       if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        })
-
-        if (error) {
-          setMessage({
-            type: 'error',
-            title: 'No se pudo iniciar sesión',
-            description: error.status === 429
-              ? 'Demasiados intentos. Esperá unos minutos antes de volver a iniciar sesión.'
-              : error.message,
-          })
+        const result = await signInWithAttemptLimit({ email, password })
+        if (!result.ok) {
+          setMessage({ type: 'error', title: 'No se pudo iniciar sesión', description: result.message })
           return
         }
 

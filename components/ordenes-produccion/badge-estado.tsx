@@ -7,7 +7,7 @@ const STATUS_CONFIG: Record<
   { label: string; className: string }
 > = {
   cotizado: {
-    label: 'Cotizado',
+    label: 'Sin confirmar',
     className: 'border-border bg-[var(--sand)] text-foreground',
   },
   confirmado: {

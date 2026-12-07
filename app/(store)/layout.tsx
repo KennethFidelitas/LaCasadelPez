@@ -1,5 +1,6 @@
 import { CartProvider } from '@/lib/cart-context'
 import { StoreHeader } from '@/components/store/header'
+import { StoreAssistant } from '@/components/store/store-assistant'
 import { StoreFooter } from '@/components/store/footer'
 import { CartDrawer } from '@/components/store/cart-drawer'
 import { Toaster } from '@/components/ui/feedback/sonner'
@@ -17,19 +18,19 @@ export default async function StoreLayout({
 }) {
   const supabase = await createClient()
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser()
 
   let showAdminLink = false
 
-  if (user) {
-    const { data: profile } = await supabase
+  if (!authError && user) {
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', user.id)
       .maybeSingle<LayoutProfile>()
 
-    showAdminLink = profile?.role === 'admin' || profile?.role === 'employee'
+    showAdminLink = !profileError && profile?.role === 'admin'
   }
 
   const settings = await getStoreSettings()
@@ -38,10 +39,11 @@ export default async function StoreLayout({
   return (
     <CartProvider>
       <div className="flex min-h-screen flex-col">
-        <StoreHeader showAdminLink={showAdminLink} isLoggedIn={!!user} socialUrls={socialUrls} />
+        <StoreHeader showAdminLink={showAdminLink} isLoggedIn={!authError && !!user} socialUrls={socialUrls} />
         <main className="flex-1">{children}</main>
         <StoreFooter />
         <CartDrawer />
+        <StoreAssistant whatsapp={socialUrls.whatsapp} />
         <Toaster richColors position="bottom-right" />
       </div>
     </CartProvider>

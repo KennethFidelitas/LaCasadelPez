@@ -17,5 +17,6 @@ export type CustomerOrder = {
   source: string | null
   created_at: string
   updated_at: string
+  delivered_at: string | null
   order_items: CustomerOrderItem[]
 }

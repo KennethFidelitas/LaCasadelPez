@@ -1,5 +1,7 @@
+import 'server-only'
+
 import { cache } from 'react'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 interface RedesSociales {
   tiktok?: string
@@ -23,7 +25,7 @@ export interface StoreSettings {
 }
 
 export const getStoreSettings = cache(async (): Promise<StoreSettings> => {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
 
   const { data } = await supabase
     .from('store_settings')

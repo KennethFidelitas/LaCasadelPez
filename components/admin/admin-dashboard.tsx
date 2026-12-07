@@ -40,6 +40,7 @@ import {
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { CreditManagement } from '@/components/admin/credit-management'
+import { CustomerContactControls } from '@/components/admin/customer-contact-controls'
 import { GestionApartados } from '@/components/admin/GestionApartados'
 import { DialogoAjusteStock } from '@/components/inventario/dialogo-ajuste-stock'
 import { DialogoSelectorTipoAlta } from '@/components/inventario/dialogo-selector-tipo-alta'
@@ -66,9 +67,10 @@ import {
   type AlertConfig,
   type AlertKey,
   DEFAULT_ALERT_CONFIGS,
-  loadAlertConfig,
 } from '@/lib/dashboard-alerts-config'
+import { loadAlertConfig } from '@/lib/dashboard-alerts-actions'
 import { formatDateTime, formatPrice } from '@/lib/format'
+import { withInventoryStock } from '@/lib/catalog/inventory'
 import { createPosSale, getPosCashSession, setPosCashSession } from '@/lib/pos/actions'
 import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from '@/lib/pos/types'
 import type { ReporteOrdenesProduccion } from '@/lib/ordenes-produccion/report'
@@ -131,14 +133,6 @@ const modules = [
   icon: React.ComponentType<{ className?: string }>
 }>
 
-const initialInventory: InventoryItem[] = [
-  { id: 'i1', type: 'product', name: 'Acuario 80L', sku: 'ACU-080', category: 'Peceras', stock: 4, min: 3, location: 'Bodega A', cost: 162000 },
-  { id: 'i2', type: 'product', name: 'Filtro Canister 1200', sku: 'FIL-1200', category: 'Filtracion', stock: 7, min: 5, location: 'Bodega B', cost: 89000 },
-  { id: 'i3', type: 'product', name: 'Termometro Digital', sku: 'TMP-DIG', category: 'Temperatura', stock: 2, min: 6, location: 'Mostrador', cost: 4500 },
-  { id: 'i4', type: 'animal', name: 'Betta Halfmoon', sku: 'PZ-BET', category: 'Peces', stock: 3, min: 4, location: 'Area viva', cost: 7000 },
-  { id: 'i5', type: 'product', name: 'Alimento Premium', sku: 'ALI-PRM', category: 'Alimento', stock: 15, min: 8, location: 'Bodega C', cost: 8200 },
-]
-
 const productionQueue: ProductionItem[] = [
   { id: 'PEC-220', client: 'Carlos Araya', model: 'Pecera 120x50x60', progress: 25, stage: 'Corte' },
   { id: 'PEC-221', client: 'Daniela Vega', model: 'Pecera 90x45x45', progress: 60, stage: 'Pegado' },
@@ -184,9 +178,20 @@ export function AdminDashboard({
   const [activeModule, setActiveModule] = useState<ModuleKey>('overview')
   const [activeOrdersTab, setActiveOrdersTab] = useState<'comprobantes' | 'historial'>('comprobantes')
   const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS)
+  const [alertCounts, setAlertCounts] = useState<{ recentMortality: number | null; expiringReservations: number | null }>()
+  const [alertPreferencesReady, setAlertPreferencesReady] = useState(false)
 
   useEffect(() => {
-    setAlertConfigs(loadAlertConfig())
+    let active = true
+    void loadAlertConfig().then((result) => {
+      if (!active) return
+      setAlertCounts(result.counts)
+      if (result.ok) {
+        setAlertConfigs(result.configs)
+        setAlertPreferencesReady(true)
+      }
+    }).catch(() => { /* Se mantienen los valores por defecto. */ })
+    return () => { active = false }
   }, [])
 
   function isAlertEnabled(key: AlertKey): boolean {
@@ -203,6 +208,8 @@ export function AdminDashboard({
   }, [])
 
   const cargarInventario = useCallback(async () => {
+    setInventarioLoading(true)
+    setInventoryError(false)
     type CatalogRow = {
       id: string
       name: string
@@ -216,17 +223,22 @@ export function AdminDashboard({
       'id, name, sku, cost, category:categories(name), inventory(quantity, location, low_stock_threshold)'
 
     function mapCatalogRow(type: InventoryItem['type']) {
-      return (row: CatalogRow): InventoryItem => ({
-        id: row.id,
-        type,
-        name: row.name,
-        sku: row.sku,
-        category: row.category?.name ?? '—',
-        stock: row.inventory?.[0]?.quantity ?? 0,
-        min: row.inventory?.[0]?.low_stock_threshold ?? 5,
-        location: row.inventory?.[0]?.location ?? '—',
-        cost: row.cost ?? 0,
-      })
+      return (row: CatalogRow): InventoryItem => {
+        const inventory = row.inventory ?? []
+        const { stock_quantity, low_stock_threshold } = withInventoryStock({ inventory, low_stock_threshold: 5 })
+        const locations = new Set(inventory.flatMap(({ location }) => location ? [location] : []))
+        return {
+          id: row.id,
+          type,
+          name: row.name,
+          sku: row.sku,
+          category: row.category?.name ?? '—',
+          stock: stock_quantity,
+          min: low_stock_threshold,
+          location: [...locations].join(', ') || '—',
+          cost: row.cost ?? 0,
+        }
+      }
     }
 
     try {
@@ -255,7 +267,8 @@ export function AdminDashboard({
       setInventoryItems(items)
     } catch (err) {
       console.error('Error al cargar inventario:', err)
-      setInventoryItems(initialInventory)
+      setInventoryItems([])
+      setInventoryError(true)
     } finally {
       setInventarioLoading(false)
     }
@@ -289,6 +302,7 @@ export function AdminDashboard({
   const [isApartando, startApartando] = useTransition()
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
   const [inventarioLoading, setInventarioLoading] = useState(true)
+  const [inventoryError, setInventoryError] = useState(false)
   const [inventorySearch, setInventorySearch] = useState('')
   const [orders, setOrders] = useState(sales)
   const [summary, setSummary] = useState(salesSummary)
@@ -743,9 +757,9 @@ export function AdminDashboard({
                   />
                   <OverviewCard
                     title="Inventario bajo"
-                    value={String(businessKpis.lowStockItems.length)}
+                    value={inventoryError || inventarioLoading ? '—' : String(businessKpis.lowStockItems.length)}
                     icon={Boxes}
-                    detail={`${formatPrice(businessKpis.inventoryValue)} en valor de inventario visible`}
+                    detail={inventoryError ? 'No se pudo cargar el inventario.' : `${formatPrice(businessKpis.inventoryValue)} en valor de inventario visible`}
                   />
                   <OverviewCard
                     title="Produccion activa"
@@ -819,7 +833,7 @@ export function AdminDashboard({
                           <CardTitle>Alertas de hoy</CardTitle>
                           <CardDescription>Lo que el administrador deberia revisar primero.</CardDescription>
                         </div>
-                        <DashboardAlertConfig onConfigChange={setAlertConfigs} />
+                        <DashboardAlertConfig value={alertConfigs} onConfigChange={setAlertConfigs} disabled={!alertPreferencesReady} />
                       </div>
                     </CardHeader>
                     <CardContent className="grid gap-3">
@@ -847,7 +861,7 @@ export function AdminDashboard({
                           detail={`${formatPrice(businessKpis.productionBalance)} pendiente de cobrar en produccion activa.`}
                         />
                       )}
-                      {isAlertEnabled('stock_minimo') && (
+                      {isAlertEnabled('stock_minimo') && !inventoryError && !inventarioLoading && (
                         <AlertRow
                           title={`${businessKpis.lowStockItems.length} articulos con stock bajo`}
                           detail={
@@ -857,16 +871,16 @@ export function AdminDashboard({
                           }
                         />
                       )}
-                      {isAlertEnabled('apartados_vencen') && (
+                      {isAlertEnabled('apartados_vencen') && alertCounts && (
                         <AlertRow
-                          title={`${businessKpis.customersCount} clientes registrados`}
-                          detail="Usar clientes y apartados para dar seguimiento comercial."
+                          title={alertCounts.expiringReservations === null ? 'Apartados por vencer' : `Apartados por vencer: ${alertCounts.expiringReservations}`}
+                          detail={alertCounts.expiringReservations === null ? 'No se pudieron cargar los apartados.' : 'Apartados activos con vencimiento en los próximos tres días.'}
                         />
                       )}
-                      {isAlertEnabled('mortalidad_reciente') && (
+                      {isAlertEnabled('mortalidad_reciente') && alertCounts && (
                         <AlertRow
-                          title={`${businessKpis.pendingReturns} devoluciones pendientes`}
-                          detail={`${formatPrice(returnSummary.totalRefund)} acumulado en solicitudes de reembolso.`}
+                          title={alertCounts.recentMortality === null ? 'Mortalidad reciente' : `Registros de mortalidad: ${alertCounts.recentMortality}`}
+                          detail={alertCounts.recentMortality === null ? 'No se pudieron cargar los registros.' : 'Bajas registradas durante las últimas 24 horas.'}
                         />
                       )}
                       {alertConfigs.length > 0 && alertConfigs.every(c => !c.enabled) && (
@@ -1354,10 +1368,17 @@ export function AdminDashboard({
                               Cargando inventario…
                             </TableCell>
                           </TableRow>
+                        ) : inventoryError ? (
+                          <TableRow>
+                            <TableCell colSpan={8} className="py-8 text-center">
+                              <p role="alert" className="text-sm">No se pudo cargar el inventario.</p>
+                              <Button variant="outline" size="sm" className="mt-3" onClick={cargarInventario}>Reintentar</Button>
+                            </TableCell>
+                          </TableRow>
                         ) : filteredInventory.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                              {inventorySearch ? 'Sin resultados para la búsqueda.' : 'No hay animales en inventario.'}
+                              {inventorySearch ? 'Sin resultados para la búsqueda.' : 'No hay artículos en inventario.'}
                             </TableCell>
                           </TableRow>
                         ) : filteredInventory.map((item) => (
@@ -1633,7 +1654,7 @@ export function AdminDashboard({
                         <div key={customer.id} className="rounded-lg border p-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-medium text-foreground">{customer.fullName}</p>
-                            <Badge variant="secondary">Cliente</Badge>
+                            <Badge variant={customer.suspendedAt ? 'destructive' : 'secondary'}>{customer.suspendedAt ? 'Suspendido' : 'Cliente'}</Badge>
                           </div>
                           <div className="mt-2 grid gap-1 text-sm text-muted-foreground">
                             <p>{customer.email || 'Sin correo registrado'}</p>
@@ -1641,6 +1662,7 @@ export function AdminDashboard({
                             <p>Creado: {formatDateTime(customer.createdAt)}</p>
                             {customer.notes && <p>Nota: {customer.notes}</p>}
                           </div>
+                          <CustomerContactControls customer={customer} onChange={(updated) => setCustomerRecords((records) => records.map((record) => record.id === updated.id ? updated : record))} />
                         </div>
                       ))
                     )}

@@ -3,6 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 
 const STAFF_ROLES = new Set(['admin', 'employee'])
 
+export function isStaffRole(role: string | undefined) {
+  return role !== undefined && STAFF_ROLES.has(role)
+}
+
 type StaffProfile = {
   id: string
   email: string | null
@@ -28,7 +32,7 @@ export async function requireStaffUser(redirectTo: string) {
     .eq('id', user.id)
     .single<StaffProfile>()
 
-  if (profileError || !profile || !STAFF_ROLES.has(profile.role)) {
+  if (profileError || !profile || !isStaffRole(profile.role)) {
     redirect('/cuenta')
   }
 
