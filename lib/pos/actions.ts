@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 const posSaleItemSchema = z.object({
@@ -21,7 +22,25 @@ const posSaleSchema = z.object({
   cashReceived: z.number().finite().nonnegative('El efectivo no puede ser negativo.'),
   cardAmount: z.number().finite().nonnegative('El monto de tarjeta no puede ser negativo.'),
   creditAmount: z.number().finite().nonnegative('El monto de crédito no puede ser negativo.'),
+  customerId: z.string().uuid('Seleccioná un cliente válido.').nullish(),
+  creditDueDate: z.string().date('Ingresá una fecha de vencimiento válida.').nullish(),
 })
+
+function todayInCostaRica() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Costa_Rica' }).format(new Date())
+}
+
+type CreditCustomerProfile = {
+  id: string
+  email: string | null
+  first_name: string | null
+  last_name: string | null
+}
+
+function creditCustomerLabel(profile: CreditCustomerProfile) {
+  const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim()
+  return fullName || profile.email || 'Cliente sin nombre'
+}
 
 const PAYMENT_METHOD_MAP = {
   Efectivo: 'efectivo',
@@ -109,6 +128,27 @@ export async function getPosCashSession() {
   return session ? { openingCash: Number(session.opening_cash) } : null
 }
 
+// Clientes a los que se les puede fiar: solo cuentas con rol de cliente,
+// igual que en el módulo de Créditos (credits.user_id apunta a profiles).
+export async function getPosCreditCustomers() {
+  const supabase = await createClient()
+  await requirePosStaff(supabase)
+
+  const { data, error } = await createAdminClient()
+    .from('profiles')
+    .select('id, email, first_name, last_name')
+    .eq('role', 'customer')
+    .order('first_name', { ascending: true })
+
+  if (error) throw new Error(error.message)
+
+  return ((data ?? []) as CreditCustomerProfile[]).map((profile) => ({
+    id: profile.id,
+    label: creditCustomerLabel(profile),
+    email: profile.email,
+  }))
+}
+
 export async function setPosCashSession(input: unknown) {
   const payload = z.discriminatedUnion('action', [
     z.object({ action: z.literal('open'), amount: z.number().finite().nonnegative() }),
@@ -191,13 +231,39 @@ export async function createPosSale(input: unknown) {
   if (discount > subtotal) throw new Error('El descuento no puede superar el subtotal.')
   const total = Math.round((subtotal - discount) * 100) / 100
   const method = PAYMENT_METHOD_MAP[payload.paymentMethod]
-  const cash = method === 'efectivo' || method === 'mixto' ? payload.cashReceived : 0
+  // En una venta a crédito, el efectivo es el adelanto que el cliente paga hoy
+  // y el crédito es el resto: se calcula aquí, no se confía en el monto del cliente.
+  const cash = method === 'efectivo' || method === 'mixto' || method === 'credito' ? payload.cashReceived : 0
   const card = method === 'tarjeta' || method === 'mixto' ? payload.cardAmount : 0
-  const credit = method === 'credito' ? payload.creditAmount : 0
+  const credit = method === 'credito' ? Math.round((total - cash) * 100) / 100 : 0
+  if (method === 'credito' && credit <= 0) {
+    throw new Error('El adelanto cubre el total de la venta. Registrala como pago en efectivo.')
+  }
   if (Math.round((cash + card + credit) * 100) < Math.round(total * 100)) {
     throw new Error('El monto recibido no cubre el total de la venta.')
   }
   if (card + credit > total) throw new Error('El monto de tarjeta o crédito no puede superar el total.')
+
+  // BUG-M06-02: una venta fiada debe quedar a nombre de un cliente y generar su deuda.
+  let creditCustomer: { id: string; label: string } | null = null
+  if (credit > 0) {
+    if (!payload.customerId) throw new Error('Seleccioná el cliente al que se le da el crédito.')
+    if (!payload.creditDueDate) throw new Error('Ingresá la fecha de vencimiento del crédito.')
+    if (payload.creditDueDate < todayInCostaRica()) {
+      throw new Error('La fecha de vencimiento no puede ser anterior a hoy.')
+    }
+    const { data: profile, error: profileError } = await createAdminClient()
+      .from('profiles')
+      .select('id, email, first_name, last_name, role')
+      .eq('id', payload.customerId)
+      .maybeSingle()
+    if (profileError) throw new Error(profileError.message)
+    if (!profile || profile.role !== 'customer') {
+      throw new Error('El cliente seleccionado no tiene una cuenta de cliente.')
+    }
+    creditCustomer = { id: profile.id, label: creditCustomerLabel(profile) }
+  }
+
   const session = await findOpenSession(supabase, user.id)
   if (!session) throw new Error('Debés abrir la caja antes de confirmar una venta.')
 
@@ -238,8 +304,10 @@ export async function createPosSale(input: unknown) {
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .insert({
+      user_id: creditCustomer?.id ?? null,
       status: 'confirmado',
-      payment_status: 'pagado',
+      // Lo fiado queda pendiente hasta que el crédito se salde en Clientes y créditos.
+      payment_status: creditCustomer ? 'pendiente' : 'pagado',
       subtotal,
       discount,
       tax: 0,
@@ -274,12 +342,40 @@ export async function createPosSale(input: unknown) {
     throw new Error(orderItemsError.message)
   }
 
+  // La deuda se registra en el mismo módulo donde se gestionan los abonos.
+  let creditId: string | null = null
+  if (creditCustomer) {
+    const { data: creditRecord, error: creditError } = await createAdminClient()
+      .from('credits')
+      .insert({
+        user_id: creditCustomer.id,
+        amount: credit,
+        balance: credit,
+        type: 'issued',
+        description: cash > 0
+          ? `Venta a crédito en punto de venta, pedido #${order.order_number}. Adelanto en efectivo: ₡${cash.toFixed(2)}.`
+          : `Venta a crédito en punto de venta, pedido #${order.order_number}.`,
+        order_id: order.id,
+        issued_by: user.id,
+        expires_at: `${payload.creditDueDate}T23:59:59.999Z`,
+      })
+      .select('id')
+      .single()
+
+    if (creditError) {
+      await supabase.from('orders').delete().eq('id', order.id)
+      throw new Error(`No se pudo registrar el crédito del cliente: ${creditError.message}`)
+    }
+    creditId = creditRecord.id
+  }
+
   const { data: transaction, error: transactionError } = await supabase
     .from('pos_transactions')
     .insert({
       session_id: session.id,
       order_id: order.id,
-      customer_name: 'Cliente de mostrador',
+      customer_id: creditCustomer?.id ?? null,
+      customer_name: creditCustomer?.label ?? 'Cliente de mostrador',
       subtotal,
       discount,
       tax: 0,
@@ -287,7 +383,7 @@ export async function createPosSale(input: unknown) {
       total,
       payment_method: method,
       cash_received: cash || null,
-      cash_change: cash ? Math.round((cash + card - total) * 100) / 100 : null,
+      cash_change: cash && !credit ? Math.round((cash + card - total) * 100) / 100 : null,
       card_amount: card || null,
       credit_amount: credit || null,
       items: payload.items.map((item) => ({
@@ -306,6 +402,7 @@ export async function createPosSale(input: unknown) {
     .single()
 
   if (transactionError) {
+    if (creditId) await createAdminClient().from('credits').delete().eq('id', creditId)
     await supabase.from('orders').delete().eq('id', order.id)
     throw new Error(transactionError.message)
   }
@@ -352,6 +449,8 @@ export async function createPosSale(input: unknown) {
     orderNumber: order.order_number,
     transactionId: transaction.id,
     transactionNumber: transaction.transaction_number,
+    customerName: creditCustomer?.label ?? null,
+    paymentStatus: creditCustomer ? 'pendiente' as const : 'pagado' as const,
     total,
     stockByProduct: Object.fromEntries(payload.items.map((item) => [
       item.id,

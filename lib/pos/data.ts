@@ -252,7 +252,9 @@ export async function getSalesDashboardData(): Promise<{
     })) as PosReturnRequest[]
 
   const todaysSales = sales.filter(
-    (sale) => isSameLocalDay(sale.createdAt) && sale.paymentStatus === 'Pagado' && sale.status !== 'Cancelado',
+    // Una venta fiada en caja es una venta del día aunque su pago siga pendiente en Créditos.
+    (sale) => isSameLocalDay(sale.createdAt) && sale.status !== 'Cancelado' &&
+      (sale.paymentStatus === 'Pagado' || (sale.channel === 'POS' && sale.paymentMethod === 'Credito')),
   )
 
   const totalSalesToday = todaysSales.reduce((sum, sale) => sum + sale.total, 0)
