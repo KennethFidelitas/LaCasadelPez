@@ -195,11 +195,21 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
         .eq('id', payload.id)
         .eq('amount', currentCredit.amount)
         .eq('balance', currentCredit.balance)
-        .select('id')
+        .select('id, order_id')
         .maybeSingle()
 
       if (error) return { ok: false, message: error.message }
       if (!data) return { ok: false, message: 'El crédito cambió en otra sesión. Actualizá el listado e intentá de nuevo.' }
+
+      // Una venta del POS a crédito queda pendiente hasta que se salda su crédito.
+      if (data.order_id) {
+        const { error: orderError } = await supabase
+          .from('orders')
+          .update({ payment_status: balance <= 0 ? 'pagado' : 'pendiente', updated_at: new Date().toISOString() })
+          .eq('id', data.order_id)
+          .eq('source', 'pos')
+        if (orderError) return { ok: false, message: 'El abono se guardó, pero no se pudo actualizar el estado de pago de la venta.' }
+      }
       return { ok: true }
     }
 

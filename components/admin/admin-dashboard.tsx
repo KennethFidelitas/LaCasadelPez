@@ -71,7 +71,7 @@ import {
 import { loadAlertConfig } from '@/lib/dashboard-alerts-actions'
 import { formatDateTime, formatPrice } from '@/lib/format'
 import { withInventoryStock } from '@/lib/catalog/inventory'
-import { createPosSale, getPosCashSession, setPosCashSession } from '@/lib/pos/actions'
+import { createPosSale, getPosCashSession, getPosCreditCustomers, setPosCashSession } from '@/lib/pos/actions'
 import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from '@/lib/pos/types'
 import type { ReporteOrdenesProduccion } from '@/lib/ordenes-produccion/report'
 import { updateReturnRequestStatus as saveReturnRequestStatus } from '@/lib/returns/actions'
@@ -285,7 +285,20 @@ export function AdminDashboard({
 >('efectivo')
   const [cashReceived, setCashReceived] = useState(0)
   const [cardAmount, setCardAmount] = useState(0)
-  const [creditAmount, setCreditAmount] = useState(0)
+  const [creditCustomers, setCreditCustomers] = useState<Array<{ id: string; label: string; email: string | null }> | null>(null)
+  const [creditCustomersError, setCreditCustomersError] = useState<string | null>(null)
+  const [creditCustomerId, setCreditCustomerId] = useState('')
+  const [creditDueDate, setCreditDueDate] = useState('')
+
+  // Los clientes con cuenta se cargan solo cuando se elige pagar a crédito.
+  useEffect(() => {
+    if (paymentMethod !== 'credito' || creditCustomers !== null) return
+    let cancelled = false
+    getPosCreditCustomers()
+      .then((list) => { if (!cancelled) { setCreditCustomers(list); setCreditCustomersError(null) } })
+      .catch(() => { if (!cancelled) setCreditCustomersError('No se pudieron cargar los clientes.') })
+    return () => { cancelled = true }
+  }, [paymentMethod, creditCustomers])
   const [cashSessionOpen, setCashSessionOpen] = useState(false)
   const [cashSessionLoading, setCashSessionLoading] = useState(true)
   const [isUpdatingCashSession, startCashSessionUpdate] = useTransition()
@@ -323,9 +336,14 @@ export function AdminDashboard({
   const cashSalesAmount =
     paymentMethod === 'efectivo'
       ? total
-      : paymentMethod === 'mixto'
+      : paymentMethod === 'mixto' || paymentMethod === 'credito'
         ? cashReceived
         : 0
+
+  // En crédito, lo fiado es lo que falta después del adelanto en efectivo.
+  const creditAmount = paymentMethod === 'credito'
+    ? Math.max(0, Math.round((total - cashReceived) * 100) / 100)
+    : 0
 
   const expectedCash = openingCash + cashSalesAmount
 
@@ -516,6 +534,21 @@ export function AdminDashboard({
       return
     }
 
+    if (paymentMethod === 'credito' && !creditCustomerId) {
+      toast.error('Seleccioná el cliente al que se le da el crédito.')
+      return
+    }
+
+    if (paymentMethod === 'credito' && creditAmount <= 0) {
+      toast.error('El adelanto cubre el total de la venta. Usá la forma de pago Efectivo.')
+      return
+    }
+
+    if (paymentMethod === 'credito' && !creditDueDate) {
+      toast.error('Ingresá la fecha de vencimiento del crédito.')
+      return
+    }
+
     startSavingSale(async () => {
       try {
         const sale = await createPosSale({
@@ -525,6 +558,8 @@ export function AdminDashboard({
           cashReceived,
           cardAmount,
           creditAmount,
+          customerId: paymentMethod === 'credito' ? creditCustomerId : null,
+          creditDueDate: paymentMethod === 'credito' ? creditDueDate : null,
         })
 
         setLastTransactionId(sale.transactionId)
@@ -537,13 +572,13 @@ export function AdminDashboard({
           {
             id: sale.orderId,
             orderNumber: sale.orderNumber,
-            customer: 'Cliente de mostrador',
+            customer: sale.customerName ?? 'Cliente de mostrador',
             customerEmail: null,
             channel: 'POS',
             total: sale.total,
             status: 'Confirmado',
             rawStatus: 'confirmado',
-            paymentStatus: 'Pagado',
+            paymentStatus: sale.paymentStatus === 'pendiente' ? 'Pendiente' : 'Pagado',
             paymentMethod,
             createdAt: new Date().toISOString(),
             transactionNumber: sale.transactionNumber,
@@ -567,8 +602,13 @@ export function AdminDashboard({
         setDiscount(0)
         setCashReceived(0)
         setCardAmount(0)
-        setCreditAmount(0)
-        toast.success(`Venta ${sale.transactionNumber} registrada correctamente`)
+        setCreditCustomerId('')
+        setCreditDueDate('')
+        toast.success(
+          sale.customerName
+            ? `Venta ${sale.transactionNumber} registrada. Crédito creado a nombre de ${sale.customerName}.`
+            : `Venta ${sale.transactionNumber} registrada correctamente`,
+        )
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'No se pudo registrar la venta')
       }
@@ -977,7 +1017,6 @@ export function AdminDashboard({
                               )
                               setCashReceived(0)
                               setCardAmount(0)
-                              setCreditAmount(0)
                             }}
                           >
                             {method.label}
@@ -1190,19 +1229,78 @@ export function AdminDashboard({
                         )}
 
                         {paymentMethod === 'credito' && (
-                          <div>
-                            <label className="text-sm text-muted-foreground">
-                              Monto crédito
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              value={creditAmount}
-                              onChange={(event) => setCreditAmount(Number(event.target.value))}
-                              className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-                              placeholder="Ej: 25000"
-                            />
-                          </div>
+                          <>
+                            <div className="sm:col-span-2">
+                              <label htmlFor="pos-credit-customer" className="text-sm text-muted-foreground">
+                                Cliente
+                              </label>
+                              <select
+                                id="pos-credit-customer"
+                                value={creditCustomerId}
+                                onChange={(event) => setCreditCustomerId(event.target.value)}
+                                disabled={creditCustomers === null}
+                                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
+                              >
+                                <option value="">
+                                  {creditCustomers === null ? 'Cargando clientes…' : 'Seleccioná un cliente'}
+                                </option>
+                                {(creditCustomers ?? []).map((customer) => (
+                                  <option key={customer.id} value={customer.id}>
+                                    {customer.label}{customer.email ? ` (${customer.email})` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                              {creditCustomersError ? (
+                                <p className="mt-1 text-xs text-destructive">{creditCustomersError}</p>
+                              ) : creditCustomers !== null && creditCustomers.length === 0 ? (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  No hay clientes con cuenta. Creá el acceso del cliente en Clientes antes de fiarle.
+                                </p>
+                              ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  Solo se puede fiar a clientes con cuenta. La deuda queda en Clientes y créditos.
+                                </p>
+                              )}
+                            </div>
+                            <div>
+                              <label htmlFor="pos-credit-down-payment" className="text-sm text-muted-foreground">
+                                Adelanto en efectivo
+                              </label>
+                              <input
+                                id="pos-credit-down-payment"
+                                type="number"
+                                min="0"
+                                max={total}
+                                value={cashReceived}
+                                onChange={(event) => setCashReceived(Number(event.target.value))}
+                                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                                placeholder="0 si no paga nada hoy"
+                              />
+                              {cashReceived >= total && total > 0 && (
+                                <p className="mt-1 text-xs text-destructive">
+                                  El adelanto cubre el total. Usá la forma de pago Efectivo.
+                                </p>
+                              )}
+                            </div>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Monto a crédito</p>
+                              <p className="mt-2 text-lg font-semibold">{formatPrice(creditAmount)}</p>
+                              <p className="text-xs text-muted-foreground">Total menos el adelanto.</p>
+                            </div>
+                            <div>
+                              <label htmlFor="pos-credit-due" className="text-sm text-muted-foreground">
+                                Vence el
+                              </label>
+                              <input
+                                id="pos-credit-due"
+                                type="date"
+                                min={new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Costa_Rica' }).format(new Date())}
+                                value={creditDueDate}
+                                onChange={(event) => setCreditDueDate(event.target.value)}
+                                className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                              />
+                            </div>
+                          </>
                         )}
                       </div>
                     </div>
