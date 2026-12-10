@@ -40,9 +40,9 @@ function formatFechaEstimada(orden: OrdenProduccionPlan) {
 
 function formatDiasRestantes(orden: OrdenProduccionPlan) {
   if (orden.diasRestantes === null) return 'Sin estimacion'
-  if (orden.diasRestantes < 0) return `${Math.abs(orden.diasRestantes)} dias tarde`
+  if (orden.diasRestantes < 0) return `${Math.abs(orden.diasRestantes)} días tarde`
   if (orden.diasRestantes === 0) return 'Hoy'
-  return `${orden.diasRestantes} dias`
+  return `${orden.diasRestantes} días`
 }
 
 function MetricCard({
@@ -114,15 +114,15 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          title="Ordenes activas"
+          title="Órdenes activas"
           value={String(resumen.activas)}
-          detail={`${resumen.confirmadas} confirmadas, ${resumen.enProduccion} en produccion`}
+          detail={`${resumen.confirmadas} confirmadas, ${resumen.enProduccion} en producción`}
           icon={Factory}
         />
         <MetricCard
           title="Listas para entrega"
           value={String(resumen.listasParaEntrega)}
-          detail="Ordenes terminadas que deben coordinarse con cliente."
+          detail="Órdenes terminadas que deben coordinarse con cliente."
           icon={CheckCircle2}
         />
         <MetricCard
@@ -142,9 +142,9 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
       <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="rounded-lg">
           <CardHeader>
-            <CardTitle>Plan de produccion</CardTitle>
+            <CardTitle>Plan de producción</CardTitle>
             <CardDescription>
-              Ordenes confirmadas o en fabricacion ordenadas por fecha estimada de entrega.
+              Órdenes confirmadas o en fabricación ordenadas por fecha estimada de entrega.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -161,7 +161,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
                 </TableHeader>
                 <TableBody>
                   {reporte.planProduccion.length === 0 ? (
-                    <EmptyRow colSpan={5} message="No hay ordenes confirmadas o en produccion." />
+                    <EmptyRow colSpan={5} message="No hay órdenes confirmadas o en producción." />
                   ) : (
                     reporte.planProduccion.map((orden) => (
                       <TableRow key={orden.id}>
@@ -195,19 +195,19 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
         <Card className="rounded-lg">
           <CardHeader>
             <CardTitle>Estado general</CardTitle>
-            <CardDescription>Distribucion actual para balancear cotizacion, taller y entrega.</CardDescription>
+            <CardDescription>Distribución actual para balancear cotización, taller y entrega.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             <div className="grid grid-cols-2 gap-3">
               <StatusStat label="Cotizadas" value={resumen.cotizacionesAbiertas} />
               <StatusStat label="Confirmadas" value={resumen.confirmadas} />
-              <StatusStat label="En produccion" value={resumen.enProduccion} />
+              <StatusStat label="En producción" value={resumen.enProduccion} />
               <StatusStat label="Listas" value={resumen.listasParaEntrega} />
               <StatusStat label="Entregadas" value={resumen.entregadas} />
               <StatusStat label="Canceladas" value={resumen.canceladas} />
             </div>
             <div className="rounded-lg border p-4">
-              <p className="text-sm text-muted-foreground">Total historico</p>
+              <p className="text-sm text-muted-foreground">Total histórico</p>
               <p className="mt-1 text-2xl font-semibold">{resumen.totalOrdenes}</p>
             </div>
           </CardContent>
@@ -218,7 +218,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
         <Card className="rounded-lg">
           <CardHeader>
             <CardTitle>Pendientes de entrega</CardTitle>
-            <CardDescription>Ordenes listas que requieren coordinacion final.</CardDescription>
+            <CardDescription>Órdenes listas que requieren coordinación final.</CardDescription>
           </CardHeader>
           <CardContent>
             <MiniOrdenTable
@@ -233,7 +233,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
         <Card className="rounded-lg">
           <CardHeader>
             <CardTitle>Cobros pendientes</CardTitle>
-            <CardDescription>Saldos abiertos en ordenes activas.</CardDescription>
+            <CardDescription>Saldos abiertos en órdenes activas.</CardDescription>
           </CardHeader>
           <CardContent>
             <MiniOrdenTable

@@ -58,7 +58,7 @@ type RawPrintableOrder = Omit<PrintableOrder, 'profile'> & {
 const ORDER_STATUS_LABELS: Record<string, string> = {
   pendiente: 'Pendiente',
   confirmado: 'Confirmado',
-  procesando: 'En preparacion',
+  procesando: 'En preparación',
   enviado: 'Enviado',
   entregado: 'Entregado',
   cancelado: 'Cancelado',
@@ -151,7 +151,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
         <section className="mb-6 grid gap-4 md:grid-cols-3">
           <InfoBox label="Estado del pedido" value={ORDER_STATUS_LABELS[order.status] ?? order.status} />
           <InfoBox label="Estado de pago" value={PAYMENT_STATUS_LABELS[order.payment_status] ?? order.payment_status} />
-          <InfoBox label="Canal" value={order.source === 'pos' ? 'POS' : order.source === 'phone' ? 'Telefono' : 'Online'} />
+          <InfoBox label="Canal" value={order.source === 'pos' ? 'POS' : order.source === 'phone' ? 'Teléfono' : 'Online'} />
         </section>
 
         <section className="mb-6 grid gap-6 md:grid-cols-2">
@@ -159,7 +159,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cliente</h2>
             <DetailRow label="Nombre" value={customerName || 'Cliente tienda en linea'} />
             <DetailRow label="Correo" value={order.profile?.email ?? 'No registrado'} />
-            <DetailRow label="Telefono" value={order.profile?.phone ?? 'No registrado'} />
+            <DetailRow label="Teléfono" value={order.profile?.phone ?? 'No registrado'} />
           </div>
 
           <div className="rounded-lg border p-4">
@@ -189,7 +189,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
             <thead>
               <tr className="border-y bg-muted/50">
                 <th className="w-10 px-3 py-2 text-left">OK</th>
-                <th className="px-3 py-2 text-left">Articulo</th>
+                <th className="px-3 py-2 text-left">Artículo</th>
                 <th className="px-3 py-2 text-left">SKU</th>
                 <th className="px-3 py-2 text-right">Cantidad</th>
                 <th className="px-3 py-2 text-right">Total linea</th>

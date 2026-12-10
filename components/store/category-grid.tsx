@@ -11,7 +11,7 @@ export function CategoryGrid({ categories }: CategoryGridProps) {
   if (categories.length === 0) {
     return (
       <div className="mt-8 flex items-center justify-center rounded-lg border border-dashed border-border bg-muted/30 py-12">
-        <p className="text-muted-foreground">No hay categorias disponibles</p>
+        <p className="text-muted-foreground">No hay categorías disponibles</p>
       </div>
     )
   }

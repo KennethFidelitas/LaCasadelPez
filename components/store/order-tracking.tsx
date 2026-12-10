@@ -145,7 +145,7 @@ export function CustomerOrderTrackingDetail({ order }: { order: CustomerOrder })
           <OrderTimeline status={order.status} />
           <div className="grid gap-3 text-sm md:grid-cols-3">
             <InfoCell label="Pedido creado" value={formatDateTime(order.created_at)} />
-            <InfoCell label="Ultima actualizacion" value={formatDateTime(order.updated_at)} />
+            <InfoCell label="Última actualización" value={formatDateTime(order.updated_at)} />
             <InfoCell label="Total" value={formatPrice(Number(order.total ?? 0))} />
           </div>
         </CardContent>
@@ -153,7 +153,7 @@ export function CustomerOrderTrackingDetail({ order }: { order: CustomerOrder })
 
       <Card className="rounded-lg">
         <CardHeader>
-          <CardTitle>Articulos del pedido</CardTitle>
+          <CardTitle>Artículos del pedido</CardTitle>
           <CardDescription>Usa esta lista para confirmar qué viene en camino.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
