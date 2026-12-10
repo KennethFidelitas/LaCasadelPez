@@ -18,7 +18,7 @@ export default function LoginPage() {
           </p>
           <div className="mt-8 grid gap-3 text-sm text-muted-foreground">
             <p className="rounded-lg border bg-background p-4">
-              Los clientes pueden guardar su informacion y consultar pedidos.
+              Los clientes pueden guardar su información y consultar pedidos.
             </p>
             <p className="rounded-lg border bg-background p-4">
               El equipo puede entrar a dashboard y proximamente al punto de venta.

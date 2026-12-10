@@ -143,7 +143,7 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
 
   function handleExportCsv() {
     const rows = [
-      ['Pedido', 'Fecha', 'Cliente', 'Canal', 'Estado', 'Pago', 'Metodo', 'Producto', 'SKU', 'Cantidad', 'Precio unitario', 'Total linea', 'Total venta'],
+      ['Pedido', 'Fecha', 'Cliente', 'Canal', 'Estado', 'Pago', 'Método', 'Producto', 'SKU', 'Cantidad', 'Precio unitario', 'Total línea', 'Total venta'],
       ...filteredSales.flatMap((sale) => {
         const items = sale.items ?? []
         if (items.length === 0) {

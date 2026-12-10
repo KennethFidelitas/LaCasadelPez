@@ -170,7 +170,7 @@ export async function getReturnRequestsForAdmin(): Promise<PosReturnRequest[]> {
     return {
       id: request.id,
       orderId: request.order_id,
-      orderNumber: order?.order_number ?? 'Sin numero',
+      orderNumber: order?.order_number ?? 'Sin número',
       customer,
       requestedAt: request.created_at,
       requestStatus: REQUEST_STATUS_LABELS[request.status] ?? 'Pendiente',

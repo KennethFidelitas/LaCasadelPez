@@ -53,7 +53,7 @@ export function ProductGrid({ products, totalPages, currentPage, totalProducts }
           No se encontraron productos
         </h3>
         <p className="text-center text-sm text-muted-foreground">
-          Intenta ajustar los filtros o busqueda
+          Intenta ajustar los filtros o búsqueda
         </p>
       </div>
     )

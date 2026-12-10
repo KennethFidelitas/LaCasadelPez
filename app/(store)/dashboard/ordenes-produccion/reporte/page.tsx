@@ -29,16 +29,16 @@ export default async function ReporteOrdenesProduccionPage() {
           href="/dashboard/ordenes-produccion"
           className="transition-colors hover:text-foreground"
         >
-          Ordenes de produccion
+          Órdenes de producción
         </Link>
         <ChevronRight className="h-3 w-3" />
         <span className="text-foreground">Reporte</span>
       </nav>
 
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-foreground">Reporte de ordenes de produccion</h1>
+        <h1 className="text-2xl font-bold text-foreground">Reporte de órdenes de producción</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Resumen operativo para planear fabricacion, entregas y cobros.
+          Resumen operativo para planear fabricación, entregas y cobros.
         </p>
       </div>
 

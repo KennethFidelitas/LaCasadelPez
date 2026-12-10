@@ -202,7 +202,7 @@ export async function getSalesDashboardData(): Promise<{
         (channel === 'POS'
           ? 'Cliente de mostrador'
           : channel === 'Telefono'
-            ? 'Pedido telefonico'
+            ? 'Pedido telefónico'
             : 'Cliente tienda en linea'),
       customerEmail: profile?.email ?? null,
       channel,
@@ -241,7 +241,7 @@ export async function getSalesDashboardData(): Promise<{
           (channel === 'POS'
             ? 'Cliente de mostrador'
             : channel === 'Telefono'
-              ? 'Pedido telefonico'
+              ? 'Pedido telefónico'
               : 'Cliente tienda en linea'),
         requestedAt: order.created_at,
         requestStatus: requestStatus as PosReturnRequest['requestStatus'],

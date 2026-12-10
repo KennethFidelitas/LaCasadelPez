@@ -111,7 +111,7 @@ export function ProductFilters({
 
       {/* Categories */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-foreground">Categorias</h3>
+        <h3 className="mb-3 text-sm font-semibold text-foreground">Categorías</h3>
         <div className="space-y-1">
           <button
             onClick={() => handleCategoryChange(null)}

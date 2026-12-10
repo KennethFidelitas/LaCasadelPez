@@ -118,7 +118,7 @@ export default async function AccountPage() {
           <Card className="rounded-lg lg:col-span-2">
             <CardHeader>
               <CardTitle>Accesos</CardTitle>
-              <CardDescription>Navegacion lista para mostrar el flujo al cliente.</CardDescription>
+              <CardDescription>Navegación lista para mostrar el flujo al cliente.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
