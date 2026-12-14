@@ -3,72 +3,16 @@
 // RF-ID-010: alertas de stock bajo, orden cancelada, error crítico
 // RF-CL-002: credenciales de acceso para clientes
 
-import { Resend } from 'resend'
+import { deliver as sendEmail } from './transport'
 import { getSiteUrl } from '@/lib/site-url'
 
-const FROM = process.env.EMAIL_FROM ?? 'La Casa del Pez <updates@lacasadelpez.com>'
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'kgomez90692@ufide.ac.cr'
 const SITE_URL = getSiteUrl()
-
-// ─── Singleton del cliente Resend
-
-function getResend(): Resend | null {
-  const key = process.env.RESEND_API_KEY
-  if (!key) {
-    console.warn('[Email] RESEND_API_KEY no configurada.')
-    return null
-  }
-  return new Resend(key)
-}
-
-// ─── Tipos 
 
 export interface SendResult {
   ok: boolean
   id?: string
   error?: string
-}
-
-// ─── Función base de envío 
-
-async function sendEmail(params: {
-  to: string | string[]
-  subject: string
-  html: string
-  text?: string
-}): Promise<SendResult> {
-  const resend = getResend()
-
-  if (!resend) {
-    return { ok: false, error: 'El envío de correo no está configurado.' }
-  }
-
-  try {
-    const { data, error } = await resend.emails.send({
-      from: FROM,
-      to: Array.isArray(params.to) ? params.to : [params.to],
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
-    })
-
-    if (error) {
-      console.error('[Email] Error Resend SDK:', error)
-      return { ok: false, error: error.message }
-    }
-
-    console.info('[Email] Enviado via Resend:', {
-      id: data?.id,
-      to: params.to,
-      subject: params.subject,
-    })
-
-    return { ok: true, id: data?.id }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Error desconocido'
-    console.error('[Email] Excepción:', msg)
-    return { ok: false, error: msg }
-  }
 }
 
 // ─── Template HTML base
