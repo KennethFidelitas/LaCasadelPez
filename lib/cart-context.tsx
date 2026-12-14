@@ -22,6 +22,7 @@ type CartAction =
 interface CartContextType {
   aquariumQuotes: AquariumQuote[]
   addAquariumQuote: (quote: AquariumQuote) => void
+  updateAquariumQuote: (quote: AquariumQuote) => void
   removeAquariumQuote: (id: string) => void
   items: CartItem[]
   isOpen: boolean
@@ -115,6 +116,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'OPEN_CART' })
   }
 
+  function updateAquariumQuote(quote: AquariumQuote) {
+    setAquariumQuotes((current) => current.map((item) => item.id === quote.id ? quote : item))
+  }
+
   function removeAquariumQuote(id: string) {
     setAquariumQuotes((current) => current.filter((quote) => quote.id !== id))
   }
@@ -178,6 +183,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         items: state.items,
         aquariumQuotes,
         addAquariumQuote,
+        updateAquariumQuote,
         removeAquariumQuote,
         isOpen: state.isOpen,
         addItem,

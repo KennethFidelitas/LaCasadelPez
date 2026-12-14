@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -80,6 +81,13 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
           deposit_paid: 0,
         },
   })
+
+  // "Confirmar orden" cambia el estado fuera del formulario: sin esto, guardar después la devolvería a "Sin confirmar".
+  const savedStatus = orden?.status
+  useEffect(() => {
+    if (savedStatus) setValue('status', savedStatus)
+  }, [savedStatus, setValue])
+  const status = useWatch({ control, name: 'status' })
 
   // Cálculo automático de subtotal y total
   const [materialsCost, laborCost, accessoriesCost, discount] = useWatch({
@@ -378,7 +386,7 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
           <div className="space-y-1.5">
             <Label>Estado de producción</Label>
             <Select
-              defaultValue={orden?.status ?? 'cotizado'}
+              value={status}
               disabled={!modoEdicion}
               onValueChange={(v) =>
                 setValue('status', v as OrdenProduccionValues['status'])
@@ -396,7 +404,11 @@ export function FormularioOrden({ orden }: FormularioOrdenProps) {
               </SelectContent>
             </Select>
             {(!orden || orden.status === 'cotizado') && (
-              <p className="text-xs text-muted-foreground">Un administrador confirma la orden después de verificar el pago recibido.</p>
+              <p className="text-xs text-muted-foreground">
+                {orden
+                  ? 'Para pasarla a Confirmado, guardá el pago y usá el botón “Confirmar orden” al inicio de esta página. Solo un administrador puede hacerlo.'
+                  : 'Un administrador confirma la orden después de verificar el pago recibido.'}
+              </p>
             )}
           </div>
 

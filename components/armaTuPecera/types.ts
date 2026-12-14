@@ -1,45 +1,62 @@
-export type WaterType = 'dulce' | 'salada'
+import type { AquariumWater, TankSize } from '@/lib/aquarium-data'
 
-export interface Pecera {
+export type WaterType = AquariumWater
+
+/** Artículo de Inventario que se puede elegir en Arma tu Pecera. */
+export interface CatalogItem {
   id: string
+  type: 'product' | 'animal'
+  sku: string
   name: string
-  litros: number
-  dimensions: string
-  price: number
-  image?: string
-}
-
-export interface Filtro {
-  id: string
-  name: string
-  tipo: string
-  minLitros: number
-  maxLitros: number
-  price: number
-  image?: string
-}
-
-export type FishTemperament = 'pacifico' | 'solitario' | 'agresivo' | 'semiagresivo' | 'predador'
-
-export interface Fish {
-  id: string
-  name: string
-  waterType: WaterType
-  temperament: FishTemperament
-  maxQuantity: number
-  price: number
   description: string
-  incompatibleWith: string[]
+  price: number
+  stock: number
   image?: string
 }
 
-export interface ArmaTuPeceraState {
-  waterType: WaterType | null
-  selectedPeceraId: string | null
-  selectedFiltroId: string | null
-  fishQuantities: Record<string, number>
+export interface Pecera extends CatalogItem {
+  /** Sin litros registrados no se puede elegir: no hay cómo revisar la compatibilidad. */
+  litros: number | null
+  dimensions: string
 }
 
+export interface Kit extends Pecera {
+  waterType: WaterType | null
+}
+
+/** Filtro o calentador: peceras para las que sirve, en litros. */
+export interface Equipo extends CatalogItem {
+  desde?: number
+  hasta?: number
+}
+
+export interface Iluminacion extends CatalogItem {
+  tamanos: TankSize[]
+}
+
+export interface Accesorio extends Equipo {
+  grupo: 'calentador' | 'decoracion'
+}
+
+export type FishTemperament = 'pacifico' | 'semi-agresivo' | 'agresivo'
+
+export interface Fish extends CatalogItem {
+  waterType: WaterType
+  temperament: FishTemperament | null
+  incompatibleWith: string[]
+  soloUno: boolean
+  minLitros: number | null
+  adultoCm: number | null
+}
+
+export interface AquariumCatalog {
+  peceras: Pecera[]
+  kits: Kit[]
+  filtros: Equipo[]
+  luces: Iluminacion[]
+  accesorios: Accesorio[]
+  peces: Fish[]
+}
 
 export type AquariumMode = 'prediseno' | 'personalizada'
 
@@ -51,37 +68,14 @@ export interface CustomPeceraDimensions {
 
 export type CustomGlassType = 'claro-6mm' | 'claro-8mm' | 'templado-10mm' | 'templado-12mm'
 
-export interface Iluminacion {
-  id: string
-  name: string
-  tipo: string            // LED, T5, Metal Halide...
-  potencia: string        // watts
-  cobertura: string       // cm de cobertura
-  minLitros: number
-  maxLitros: number
-  price: number
-  descripcion: string
-}
-
-export interface AccesorioOpcional {
-  id: string
-  name: string
-  categoria: string       // calefaccion, decoracion, sustrato, co2...
-  price: number
-  descripcion: string
-}
-
-export interface PeceraPrediseno extends Pecera {
-  descripcion: string
-  incluye: string[]       // qué viene incluido
-  waterType: WaterType[]  // compatible con qué tipo de agua
-}
-
-// Extiende el estado existente con los nuevos campos
-export interface ArmaTuPeceraStateExtended extends ArmaTuPeceraState {
+export interface ArmaTuPeceraState {
   mode: AquariumMode | null
+  waterType: WaterType | null
+  selectedPeceraId: string | null
+  selectedFiltroId: string | null
   selectedIluminacionId: string | null
-  accesoriosSeleccionados: Record<string, boolean>  // id -> seleccionado
+  accesoriosSeleccionados: Record<string, boolean>
+  fishQuantities: Record<string, number>
   customDimensions?: CustomPeceraDimensions
   customGlassType?: CustomGlassType
 }

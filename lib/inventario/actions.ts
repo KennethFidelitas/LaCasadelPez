@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
+import { aquariumGroup, productAquariumColumns, type ProductAquariumData } from '@/lib/aquarium-data'
 import {
   editarProductoSchema,
   productoSchema,
@@ -225,6 +226,24 @@ function productImagePathFromUrl(url: string) {
   return decodeURIComponent(url.slice(markerIndex + marker.length))
 }
 
+async function columnasArmaPecera(
+  supabase: ReturnType<typeof createAdminClient>,
+  categoryId: string,
+  pecera: ProductAquariumData | undefined,
+  actual?: { meta: unknown; dimensions: unknown },
+) {
+  const { data: categoria, error } = await supabase
+    .from('categories')
+    .select('name')
+    .eq('id', categoryId)
+    .eq('type', 'product')
+    .maybeSingle()
+
+  if (error) throw new Error(`No se pudo revisar la categoría: ${error.message}`)
+  if (!categoria) throw new Error('La categoría seleccionada ya no existe.')
+  return productAquariumColumns(aquariumGroup(categoria.name), pecera ?? {}, actual)
+}
+
 export async function crearProducto(
   values: ProductoValues,
   images: File[],
@@ -253,6 +272,7 @@ export async function crearProducto(
       }
     }
 
+    const columnasPecera = await columnasArmaPecera(supabase, input.category_id, input.pecera)
     const slug = slugify(input.name)
     const sku = `PR-${Date.now()}`
     const uploadedPaths: string[] = []
@@ -316,6 +336,7 @@ export async function crearProducto(
         images: imageUrls.length ? imageUrls : null,
         is_active: true,
         is_featured: input.is_featured,
+        ...columnasPecera,
       })
       .select('id')
       .single()
@@ -390,13 +411,14 @@ export async function actualizarProducto(
     //    calcular por diff qué archivos del bucket quedaron huérfanos.
     const { data: productoActual, error: errorProductoActual } = await supabase
       .from('products')
-      .select('images')
+      .select('images, meta, dimensions')
       .eq('id', productId)
       .single()
 
     if (errorProductoActual) {
       return { success: false, error: 'No se encontró el producto.' }
     }
+    const columnasPecera = await columnasArmaPecera(supabase, input.category_id, input.pecera, productoActual)
 
     // 3. Validar imágenes nuevas y el total combinado (mismas reglas que crearProducto)
     if (keptImages.length + newImages.length > MAX_PRODUCT_IMAGES) {
@@ -476,6 +498,7 @@ export async function actualizarProducto(
         cost: input.cost,
         is_featured: input.is_featured,
         images: finalImages.length ? finalImages : null,
+        ...columnasPecera,
       })
       .eq('id', productId)
 

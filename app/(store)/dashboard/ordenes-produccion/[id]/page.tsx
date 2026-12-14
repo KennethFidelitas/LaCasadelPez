@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ChevronRight, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/actions/button'
+import { ConfiguracionCliente } from '@/components/ordenes-produccion/configuracion-cliente'
 import { ConfirmarOrden } from '@/components/ordenes-produccion/confirmar-orden'
 import { FormularioOrden } from '@/components/ordenes-produccion/formulario-orden'
 import { BadgeEstado, BadgePago } from '@/components/ordenes-produccion/badge-estado'
@@ -79,6 +80,7 @@ export default async function EditarOrdenPage({ params }: PageProps) {
       {orden.status === 'cotizado' && (
         <ConfirmarOrden id={id} paymentRecorded={orden.payment_status === 'pagado' || (orden.payment_status === 'anticipo' && Number(orden.deposit_paid) > 0)} />
       )}
+      <ConfiguracionCliente config={orden.config} />
       <FormularioOrden orden={orden} />
     </div>
   )

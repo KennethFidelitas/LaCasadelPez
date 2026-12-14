@@ -1,54 +1,49 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle, Fish as FishIcon, Lightbulb, Minus, Package, Plus, Settings } from 'lucide-react'
+import { CheckCircle, Package, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import { TANK_SIZES } from '@/lib/aquarium-data'
+import type { AquariumSelection } from '@/lib/aquarium-quote'
 import { useCart } from '@/lib/cart-context'
 import { StepSection } from './StepSection'
+import { CatalogStep } from './CatalogStep'
+import { FishCard, ProductCard } from './cards'
 import { ResumenSidebar } from './ResumenSidebar'
 import { VistaPecera3D } from './VistaPecera3D'
+import { CustomPeceraCard } from './CustomPeceraCard'
 import {
   CUSTOM_PECERA_ID,
+  CUSTOM_PRICE_NOTE,
   DEFAULT_CUSTOM_DIMENSIONS,
   DEFAULT_CUSTOM_GLASS_TYPE,
-  CustomPeceraCard,
-  calculateCustomLitros,
-  calculateCustomPrice,
-  formatCustomDimensions,
-} from './CustomPeceraCard'
-import {
-  ACCESORIOS_OPCIONALES,
-  FILTROS,
-  ILUMINACIONES,
-  PECERAS,
-  PECERAS_PREDISENO,
-  PECES,
-  formatColones,
-} from './data'
+  accessoryAvailability,
+  buildAquariumBudget,
+  customPecera,
+  equipmentAvailability,
+  fishAvailability,
+  fishLimit,
+  lightAvailability,
+  litersUsed,
+  tankAvailability,
+  type FishSelection,
+} from './rules'
+import { formatColones } from './data'
 import type {
-  AccesorioOpcional,
+  AquariumCatalog,
   AquariumMode,
-  ArmaTuPeceraStateExtended,
+  ArmaTuPeceraState,
   CustomPeceraDimensions,
-  Filtro,
+  Equipo,
   Fish,
   Iluminacion,
   Pecera,
-  PeceraPrediseno,
   WaterType,
 } from './types'
 
-const LITROS_POR_PEZ = 5
 const DRAFT_STORAGE_KEY = 'arma-tu-pecera-draft'
-const incompatibleTemperaments = new Set(['agresivo', 'predador', 'solitario'])
 
-function fishConflict(first: Fish, second: Fish) {
-  return first.incompatibleWith.includes(second.id) || second.incompatibleWith.includes(first.id) ||
-    (first.temperament === 'pacifico' && incompatibleTemperaments.has(second.temperament)) ||
-    (second.temperament === 'pacifico' && incompatibleTemperaments.has(first.temperament))
-}
-
-const INITIAL_STATE: ArmaTuPeceraStateExtended = {
+const INITIAL_STATE: ArmaTuPeceraState = {
   mode: null,
   waterType: null,
   selectedPeceraId: null,
@@ -58,18 +53,51 @@ const INITIAL_STATE: ArmaTuPeceraStateExtended = {
   fishQuantities: {},
 }
 
-function normalizeDraft(draft: Partial<ArmaTuPeceraStateExtended>): ArmaTuPeceraStateExtended {
-  return {
-    ...INITIAL_STATE,
-    ...draft,
-    accesoriosSeleccionados: draft.accesoriosSeleccionados ?? {},
-    fishQuantities: draft.fishQuantities ?? {},
-  }
+function selectedFish(quantities: Record<string, number>, peces: Fish[]): FishSelection[] {
+  return Object.entries(quantities).flatMap(([id, quantity]) => {
+    const fish = peces.find(item => item.id === id)
+    return fish && quantity > 0 ? [{ fish, quantity }] : []
+  })
 }
 
-export function ArmaTuPeceraBuilder() {
-  const { addAquariumQuote } = useCart()
-  const [state, setState] = useState<ArmaTuPeceraStateExtended>(INITIAL_STATE)
+/** Recupera un borrador y descarta lo que ya no se ofrece o no tiene existencias. */
+function restoreDraft(draft: Partial<ArmaTuPeceraState>, catalog: AquariumCatalog) {
+  const available = (id: string | null | undefined, items: { id: string; stock: number }[]) =>
+    id && items.some(item => item.id === id && item.stock > 0) ? id : null
+
+  const isCustom = draft.selectedPeceraId === CUSTOM_PECERA_ID
+  const peceraId = isCustom
+    ? CUSTOM_PECERA_ID
+    : available(draft.selectedPeceraId, draft.mode === 'prediseno' ? catalog.kits : catalog.peceras)
+  const accesorios = Object.keys(draft.accesoriosSeleccionados ?? {}).filter(id => draft.accesoriosSeleccionados?.[id])
+  const peces = Object.entries(draft.fishQuantities ?? {})
+
+  const state: ArmaTuPeceraState = { ...INITIAL_STATE, ...draft, selectedPeceraId: peceraId }
+  // Sin pecera no se puede revisar la compatibilidad de lo demás.
+  state.selectedFiltroId = peceraId && available(draft.selectedFiltroId, catalog.filtros)
+  state.selectedIluminacionId = peceraId && available(draft.selectedIluminacionId, catalog.luces)
+  state.accesoriosSeleccionados = Object.fromEntries(
+    accesorios.filter(id => peceraId && available(id, catalog.accesorios)).map(id => [id, true]),
+  )
+  state.fishQuantities = Object.fromEntries(peces.flatMap(([id, quantity]) => {
+    const stock = peceraId ? catalog.peces.find(fish => fish.id === id)?.stock ?? 0 : 0
+    return stock > 0 ? [[id, Math.min(quantity, stock)]] : []
+  }))
+
+  const adjusted = state.selectedPeceraId !== (draft.selectedPeceraId ?? null) ||
+    state.selectedFiltroId !== (draft.selectedFiltroId ?? null) ||
+    state.selectedIluminacionId !== (draft.selectedIluminacionId ?? null) ||
+    Object.keys(state.accesoriosSeleccionados).length !== accesorios.length ||
+    peces.some(([id, quantity]) => state.fishQuantities[id] !== quantity)
+
+  return { state, adjusted }
+}
+
+const DRAFT_ADJUSTED = 'Quitamos de tu configuración lo que ya no está disponible.'
+
+export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
+  const { items: cartItems, addItem, addAquariumQuote, openCart } = useCart()
+  const [state, setState] = useState<ArmaTuPeceraState>(INITIAL_STATE)
   const [hasDraft, setHasDraft] = useState(false)
 
   useEffect(() => {
@@ -77,101 +105,56 @@ export function ArmaTuPeceraBuilder() {
       const saved = localStorage.getItem(DRAFT_STORAGE_KEY)
       if (!saved) return
 
-      const draft = JSON.parse(saved) as Partial<ArmaTuPeceraStateExtended>
+      const draft = JSON.parse(saved) as Partial<ArmaTuPeceraState>
       if (!draft || typeof draft !== 'object') return
 
-      setState(normalizeDraft(draft))
+      const restored = restoreDraft(draft, catalog)
+      setState(restored.state)
       setHasDraft(true)
-      toast.success('Se cargó tu última configuración guardada.')
+      // El <Toaster> del layout se monta después de este efecto.
+      const timer = setTimeout(() => {
+        toast.success('Se cargó tu última configuración guardada.')
+        if (restored.adjusted) toast.warning(DRAFT_ADJUSTED)
+      }, 0)
+      return () => clearTimeout(timer)
     } catch {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
     }
+    // Solo al entrar: si el catálogo se refresca, no debe pisar lo que el cliente está armando.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const customDimensions = state.customDimensions ?? DEFAULT_CUSTOM_DIMENSIONS
   const customGlassType = state.customGlassType ?? DEFAULT_CUSTOM_GLASS_TYPE
-  const customAquarium = useMemo<Pecera>(() => ({
-    id: CUSTOM_PECERA_ID,
-    name: 'Pecera a la medida',
-    litros: calculateCustomLitros(customDimensions),
-    price: calculateCustomPrice(customDimensions, customGlassType),
-    dimensions: formatCustomDimensions(customDimensions),
-  }), [customDimensions, customGlassType])
-  const selectedPecera = state.selectedPeceraId === CUSTOM_PECERA_ID
+  const customAquarium = useMemo(
+    () => customPecera(customDimensions, customGlassType),
+    [customDimensions, customGlassType],
+  )
+  const { waterType } = state
+  const isKit = state.mode === 'prediseno'
+  const isCustom = state.selectedPeceraId === CUSTOM_PECERA_ID
+  const selectedPecera = isCustom
     ? customAquarium
-    : PECERAS.find(p => p.id === state.selectedPeceraId) ?? null
-  const selectedFiltro = useMemo(
-    () => FILTROS.find(f => f.id === state.selectedFiltroId) ?? null,
-    [state.selectedFiltroId],
-  )
-  const selectedIluminacion = useMemo(
-    () => ILUMINACIONES.find(l => l.id === state.selectedIluminacionId) ?? null,
-    [state.selectedIluminacionId],
-  )
-  const selectedPrediseno = useMemo(
-    () => PECERAS_PREDISENO.find(p => p.id === state.selectedPeceraId) ?? null,
-    [state.selectedPeceraId],
-  )
-  const accesoriosActivos = useMemo(
-    () => ACCESORIOS_OPCIONALES.filter(a => state.accesoriosSeleccionados[a.id]),
-    [state.accesoriosSeleccionados],
-  )
+    : (isKit ? catalog.kits : catalog.peceras).find(item => item.id === state.selectedPeceraId) ?? null
+  const selectedFiltro = catalog.filtros.find(item => item.id === state.selectedFiltroId) ?? null
+  const selectedIluminacion = catalog.luces.find(item => item.id === state.selectedIluminacionId) ?? null
+  const accesoriosActivos = catalog.accesorios.filter(item => state.accesoriosSeleccionados[item.id])
   const availableFish = useMemo(
-    () => PECES.filter(f => f.waterType === state.waterType),
-    [state.waterType],
+    () => catalog.peces.filter(fish => fish.waterType === waterType),
+    [catalog.peces, waterType],
   )
-
-  const incompatibleFishIds = useMemo(() => {
-    const cartIds = new Set(
-      Object.entries(state.fishQuantities)
-        .filter(([, qty]) => qty > 0)
-        .map(([id]) => id),
-    )
-    if (cartIds.size === 0) return new Set<string>()
-
-    const blocked = new Set<string>()
-    PECES.forEach(fish => {
-      if (cartIds.has(fish.id)) return
-      if (PECES.some((selected) => cartIds.has(selected.id) && fishConflict(fish, selected))) blocked.add(fish.id)
-    })
-    return blocked
-  }, [state.fishQuantities])
-
-  const totalPeces = useMemo(
-    () => Object.values(state.fishQuantities).reduce((sum, qty) => sum + qty, 0),
-    [state.fishQuantities],
-  )
-  const litrosUsados = totalPeces * LITROS_POR_PEZ
-  const litrosBase = state.mode === 'prediseno'
-    ? selectedPrediseno?.litros ?? 0
-    : selectedPecera?.litros ?? 0
-
-  const total = useMemo(() => {
-    let sum = 0
-    if (state.mode === 'prediseno' && selectedPrediseno) {
-      sum += selectedPrediseno.price
-    } else {
-      if (selectedPecera) sum += selectedPecera.price
-      if (selectedFiltro) sum += selectedFiltro.price
-    }
-    if (selectedIluminacion) sum += selectedIluminacion.price
-    accesoriosActivos.forEach(accesorio => {
-      sum += accesorio.price
-    })
-    Object.entries(state.fishQuantities).forEach(([fishId, qty]) => {
-      const fish = PECES.find(f => f.id === fishId)
-      if (fish) sum += fish.price * qty
-    })
-    return sum
-  }, [accesoriosActivos, selectedFiltro, selectedIluminacion, selectedPecera, selectedPrediseno, state.fishQuantities, state.mode])
-
   const fishItems = useMemo(
-    () =>
-      Object.entries(state.fishQuantities)
-        .map(([fishId, qty]) => ({ fish: PECES.find(f => f.id === fishId), qty }))
-        .filter((item): item is { fish: Fish; qty: number } => Boolean(item.fish)),
-    [state.fishQuantities],
+    () => selectedFish(state.fishQuantities, catalog.peces),
+    [catalog.peces, state.fishQuantities],
   )
+
+  const litrosBase = selectedPecera?.litros ?? 0
+  const litrosUsados = litersUsed(fishItems)
+  const totalPeces = fishItems.reduce((sum, item) => sum + item.quantity, 0)
+  const total = [selectedPecera, selectedFiltro, selectedIluminacion, ...accesoriosActivos]
+    .reduce((sum, item) => sum + (item?.price ?? 0), 0) +
+    fishItems.reduce((sum, { fish, quantity }) => sum + fish.price * quantity, 0)
+  const faltaFiltro = !isKit && !selectedFiltro && totalPeces > 0
 
   const handleSaveDraft = useCallback(() => {
     try {
@@ -192,16 +175,18 @@ export function ArmaTuPeceraBuilder() {
         return
       }
 
-      const draft = JSON.parse(saved) as Partial<ArmaTuPeceraStateExtended>
-      setState(normalizeDraft(draft))
+      const draft = JSON.parse(saved) as Partial<ArmaTuPeceraState>
+      const restored = restoreDraft(draft, catalog)
+      setState(restored.state)
       setHasDraft(true)
       toast.success('Configuración guardada cargada correctamente.')
+      if (restored.adjusted) toast.warning(DRAFT_ADJUSTED)
     } catch {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
       setHasDraft(false)
       toast.error('No se pudo cargar la configuración guardada.')
     }
-  }, [])
+  }, [catalog])
 
   const handleClearDraft = useCallback(() => {
     localStorage.removeItem(DRAFT_STORAGE_KEY)
@@ -223,16 +208,17 @@ export function ArmaTuPeceraBuilder() {
     }))
 
   const handleSelectPecera = (id: string) =>
-    setState(prev => ({
+    setState(prev => prev.selectedPeceraId === id ? prev : {
       ...prev,
       selectedPeceraId: id,
       selectedFiltroId: null,
       selectedIluminacionId: null,
+      accesoriosSeleccionados: {},
       fishQuantities: {},
-    }))
+    })
 
   const handleSelectFiltro = (id: string) =>
-    setState(prev => ({ ...prev, selectedFiltroId: id }))
+    setState(prev => ({ ...prev, selectedFiltroId: prev.selectedFiltroId === id ? null : id }))
 
   const handleSelectIluminacion = (id: string) =>
     setState(prev => ({
@@ -249,21 +235,18 @@ export function ArmaTuPeceraBuilder() {
       },
     }))
 
-  const handleFishQty = (fishId: string, delta: number) => {
+  const handleFishQty = (fish: Fish, delta: 1 | -1) =>
     setState(prev => {
-      const fish = PECES.find(f => f.id === fishId)
-      if (!fish) return prev
-      if (delta > 0 && PECES.some((selected) => (
-        selected.id !== fishId && (prev.fishQuantities[selected.id] ?? 0) > 0 && fishConflict(fish, selected)
-      ))) return prev
-      const current = prev.fishQuantities[fishId] ?? 0
-      const next = Math.max(0, Math.min(fish.maxQuantity, current + delta))
-      const quantities = { ...prev.fishQuantities }
-      if (next === 0) delete quantities[fishId]
-      else quantities[fishId] = next
+      const selected = selectedFish(prev.fishQuantities, catalog.peces)
+      const current = prev.fishQuantities[fish.id] ?? 0
+      if (delta > 0 && (
+        current >= fishLimit(fish, litrosBase, selected) ||
+        fishAvailability(fish, litrosBase, selected).status === 'blocked'
+      )) return prev
+      const quantities = { ...prev.fishQuantities, [fish.id]: current + delta }
+      if (quantities[fish.id] <= 0) delete quantities[fish.id]
       return { ...prev, fishQuantities: quantities }
     })
-  }
 
   const handleRemoveWaterType = () =>
     setState(prev => ({
@@ -281,6 +264,7 @@ export function ArmaTuPeceraBuilder() {
       selectedPeceraId: null,
       selectedFiltroId: null,
       selectedIluminacionId: null,
+      accesoriosSeleccionados: {},
       fishQuantities: {},
     }))
   const handleRemoveFiltro = () =>
@@ -302,56 +286,53 @@ export function ArmaTuPeceraBuilder() {
   const handleClear = () => setState(INITIAL_STATE)
   const handlePrint = () => window.print()
 
+  // No quita lo elegido mientras el cliente escribe una medida: lo que deje de
+  // servir se marca en su apartado y en el resumen.
   function handleDimensionChange(key: keyof CustomPeceraDimensions, value: number) {
-    setState((current) => {
-      const dimensions = { ...(current.customDimensions ?? DEFAULT_CUSTOM_DIMENSIONS), [key]: value }
-      const liters = calculateCustomLitros(dimensions)
-      const compatible = (option?: { minLitros: number; maxLitros: number }) =>
-        !!option && liters >= option.minLitros && liters <= option.maxLitros
-      return {
-        ...current,
-        customDimensions: dimensions,
-        selectedFiltroId: compatible(FILTROS.find((filter) => filter.id === current.selectedFiltroId))
-          ? current.selectedFiltroId : null,
-        selectedIluminacionId: compatible(ILUMINACIONES.find((light) => light.id === current.selectedIluminacionId))
-          ? current.selectedIluminacionId : null,
-      }
-    })
+    setState(current => ({
+      ...current,
+      customDimensions: { ...(current.customDimensions ?? DEFAULT_CUSTOM_DIMENSIONS), [key]: value },
+    }))
   }
 
-  const aquarium = state.mode === 'prediseno' ? selectedPrediseno : selectedPecera
-  const waterType = state.waterType
-  const canAddQuote = Boolean(state.mode && waterType && aquarium && litrosBase > 0 && total > 0 && litrosUsados <= litrosBase &&
-    (state.mode === 'prediseno' ? selectedPrediseno?.waterType.includes(waterType) : selectedFiltro) &&
-    fishItems.every(({ fish, qty }, index) => (
-      Number.isInteger(qty) && qty > 0 && qty <= fish.maxQuantity && fish.waterType === waterType &&
-      fishItems.slice(index + 1).every(({ fish: other }) => !fishConflict(fish, other))
-    )))
+  const selection: AquariumSelection | null = state.mode && state.waterType && state.selectedPeceraId
+    ? {
+        mode: state.mode,
+        waterType: state.waterType,
+        peceraId: state.selectedPeceraId,
+        filtroId: state.selectedFiltroId,
+        iluminacionId: state.selectedIluminacionId,
+        accesorioIds: accesoriosActivos.map(accesorio => accesorio.id),
+        peces: state.fishQuantities,
+        ...(isCustom && { customDimensions, customGlassType }),
+      }
+    : null
+  const budget = selection ? buildAquariumBudget(selection, catalog) : null
 
+  /** La pecera a la medida se solicita a la tienda; lo demás se compra en el carrito. */
   function handleAddToCart() {
-    if (!canAddQuote || !aquarium || !waterType) return
-    const parts = [
-      aquarium,
-      state.mode === 'personalizada' ? selectedFiltro : null,
-      selectedIluminacion,
-      ...accesoriosActivos,
-    ].flatMap((part) => part ? [{ name: part.name, quantity: 1, unitPrice: part.price }] : [])
-    addAquariumQuote({
-      id: crypto.randomUUID(),
-      name: aquarium.name,
-      dimensions: aquarium.dimensions,
-      liters: litrosBase,
-      waterType,
-      components: [...parts, ...fishItems.map(({ fish, qty }) => ({ name: fish.name, quantity: qty, unitPrice: fish.price }))],
-    })
-    toast.success('Presupuesto de pecera añadido al carrito.')
+    if (!selection || !budget?.ok) return
+    const { name, dimensions, liters, waterType, components, custom, lines } = budget.budget
+    if (custom) {
+      addAquariumQuote({ id: crypto.randomUUID(), name, dimensions, liters, waterType, components, selection })
+      toast.success('Solicitud de pecera a la medida añadida al carrito.')
+      return
+    }
+
+    const inCart = (id: string) => cartItems.find(item => item.id === id)?.quantity ?? 0
+    const isCapped = lines.some(({ item, quantity }) => inCart(item.id) + quantity > item.stock)
+    for (const { item, quantity } of lines) {
+      const { id, type, sku, name, price, image, stock } = item
+      addItem({ id, type, sku, name, price, image, stock, quantity })
+    }
+    openCart()
+    toast.success('Tu pecera está en el carrito.')
+    if (isCapped) toast.warning('Ya tenías algunos artículos en el carrito. Revisá las cantidades: no hay más existencias.')
   }
 
   const step0Done = state.mode !== null
-  const step1Done = state.waterType !== null
+  const step1Done = waterType !== null
   const step2Done = litrosBase > 0
-  const step3Done = state.mode === 'prediseno' ? step2Done : state.selectedFiltroId !== null
-  const step4Done = state.selectedIluminacionId !== null
   const densityPercent = litrosBase
     ? Math.min(100, (litrosUsados / litrosBase) * 100)
     : 0
@@ -372,7 +353,7 @@ export function ArmaTuPeceraBuilder() {
             <dl className="grid gap-2 text-sm leading-relaxed">
               <PrintRow label="Modo" value={state.mode === 'prediseno' ? 'Kit prediseñado' : state.mode === 'personalizada' ? 'Personalizada' : 'No seleccionado'} />
               <PrintRow label="Tipo de agua" value={state.waterType === 'salada' ? 'Agua Salada' : state.waterType === 'dulce' ? 'Agua Dulce' : 'No seleccionada'} />
-              <PrintRow label={state.mode === 'prediseno' ? 'Kit' : 'Pecera'} value={(selectedPrediseno ?? selectedPecera)?.name ?? 'No seleccionada'} />
+              <PrintRow label={state.mode === 'prediseno' ? 'Kit' : 'Pecera'} value={selectedPecera?.name ?? 'No seleccionada'} />
               <PrintRow label="Filtro" value={state.mode === 'prediseno' ? 'Incluido en el kit' : selectedFiltro?.name ?? 'No seleccionado'} />
               <PrintRow label="Iluminación" value={selectedIluminacion?.name ?? 'No seleccionada'} />
               <PrintRow label="Litros usados" value={litrosBase ? `${litrosUsados}L / ${litrosBase}L` : '-'} />
@@ -412,11 +393,11 @@ export function ArmaTuPeceraBuilder() {
                   </tr>
                 </thead>
                 <tbody>
-                  {fishItems.map(({ fish, qty }) => (
+                  {fishItems.map(({ fish, quantity }) => (
                     <tr key={fish.id}>
                       <td className="py-2">{fish.name}</td>
-                      <td className="py-2 text-right">{qty}</td>
-                      <td className="py-2 text-right">{formatColones(fish.price * qty)}</td>
+                      <td className="py-2 text-right">{quantity}</td>
+                      <td className="py-2 text-right">{formatColones(fish.price * quantity)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -428,9 +409,10 @@ export function ArmaTuPeceraBuilder() {
 
           <section className="mb-6">
             <div className="flex justify-between border-t border-border pt-4 text-base font-semibold">
-              <span>Total del presupuesto</span>
+              <span>{isCustom ? 'Total estimado' : 'Total del presupuesto'}</span>
               <span>{formatColones(total)}</span>
             </div>
+            {isCustom && <p className="mt-1 text-xs text-muted-foreground">{CUSTOM_PRICE_NOTE}</p>}
           </section>
 
           <footer className="text-xs text-muted-foreground">
@@ -447,7 +429,7 @@ export function ArmaTuPeceraBuilder() {
           </p>
           <div className="mt-4 rounded-3xl border border-border bg-secondary/70 p-4 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-foreground/80">Precio total final</span>
+              <span className="text-foreground/80">{isCustom ? 'Precio total estimado' : 'Precio total final'}</span>
               <span className="font-mono text-lg font-semibold text-primary">
                 {formatColones(total)}
               </span>
@@ -486,138 +468,147 @@ export function ArmaTuPeceraBuilder() {
               </div>
             </StepSection>
 
-            <StepSection
-              step={3}
-              title={state.mode === 'prediseno' ? 'Elige tu kit completo' : 'Pecera'}
-              description={
-                state.mode === 'prediseno'
-                  ? 'Kits completos listos para montar, adaptados a tu tipo de agua'
-                  : 'Elige el tamaño que más se ajuste a tu espacio'
-              }
-              isCompleted={step2Done}
-              isLocked={!step1Done}
-            >
-              {state.mode === 'prediseno' ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {PECERAS_PREDISENO
-                    .filter(pecera => !state.waterType || pecera.waterType.includes(state.waterType))
-                    .map(pecera => (
-                      <PredisenoCard
-                        key={pecera.id}
-                        pecera={pecera}
-                        selected={state.selectedPeceraId === pecera.id}
-                        onClick={() => handleSelectPecera(pecera.id)}
-                      />
-                    ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {PECERAS.map(pecera => (
-                    <PeceraCard
-                      key={pecera.id}
-                      pecera={pecera}
-                      selected={state.selectedPeceraId === pecera.id}
-                      onClick={() => handleSelectPecera(pecera.id)}
-                    />
-                  ))}
-                  <CustomPeceraCard
-                    selected={state.selectedPeceraId === CUSTOM_PECERA_ID}
-                    dimensions={customDimensions}
-                    glassType={customGlassType}
-                    litros={customAquarium.litros}
-                    price={customAquarium.price}
-                    onSelect={() => handleSelectPecera(CUSTOM_PECERA_ID)}
-                    onChange={handleDimensionChange}
-                    onGlassChange={(glass) => setState((current) => ({ ...current, customGlassType: glass }))}
+            {isKit ? (
+              <CatalogStep
+                key="kits"
+                step={3}
+                title="Elige tu kit completo"
+                description="Kits completos listos para montar, adaptados a tu tipo de agua"
+                isCompleted={step2Done}
+                isLocked={!step1Done}
+                items={catalog.kits.filter(kit => !kit.waterType || kit.waterType === waterType)}
+                getAvailability={kit => tankAvailability(kit, waterType!)}
+                columns="sm:grid-cols-2"
+                emptyText={`Todavía no hay kits para agua ${waterType}.`}
+                renderItem={(kit, availability) => (
+                  <ProductCard
+                    key={kit.id}
+                    item={kit}
+                    detail={tankDetail(kit)}
+                    fullDescription
+                    availability={availability}
+                    selected={state.selectedPeceraId === kit.id}
+                    onClick={() => handleSelectPecera(kit.id)}
                   />
-                </div>
-              )}
-            </StepSection>
-
-            {state.mode === 'personalizada' && (
-              <StepSection
-                step={4}
-                title="Filtro"
-                description="Solo los filtros compatibles con tu pecera son seleccionables"
-                isCompleted={step3Done}
-                isLocked={!step2Done}
-              >
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {FILTROS.map(filtro => {
-                    const compatible = selectedPecera
-                      ? selectedPecera.litros >= filtro.minLitros && selectedPecera.litros <= filtro.maxLitros
-                      : false
-                    return (
-                      <FiltroCard
-                        key={filtro.id}
-                        filtro={filtro}
-                        selected={state.selectedFiltroId === filtro.id}
-                        compatible={compatible}
-                        litrosPecera={selectedPecera?.litros ?? null}
-                        onClick={() => compatible && handleSelectFiltro(filtro.id)}
+                )}
+              />
+            ) : (
+              <CatalogStep
+                key="peceras"
+                step={3}
+                title="Pecera"
+                description="Elige el tamaño que más se ajuste a tu espacio"
+                isCompleted={step2Done}
+                isLocked={!step1Done}
+                items={catalog.peceras}
+                getAvailability={pecera => tankAvailability(pecera, waterType!)}
+                emptyText="Todavía no hay peceras en el catálogo."
+                renderItem={(pecera, availability) => (
+                  <ProductCard
+                    key={pecera.id}
+                    item={pecera}
+                    detail={tankDetail(pecera)}
+                    availability={availability}
+                    selected={state.selectedPeceraId === pecera.id}
+                    onClick={() => handleSelectPecera(pecera.id)}
+                  />
+                )}
+                after={
+                  <div className="mt-4 border-t border-border pt-4">
+                    <p className="mb-2 text-sm font-medium text-foreground">¿Necesitás otras medidas?</p>
+                    <div className="sm:max-w-sm">
+                      <CustomPeceraCard
+                        selected={isCustom}
+                        dimensions={customDimensions}
+                        glassType={customGlassType}
+                        litros={customAquarium.litros}
+                        price={customAquarium.price}
+                        onSelect={() => handleSelectPecera(CUSTOM_PECERA_ID)}
+                        onChange={handleDimensionChange}
+                        onGlassChange={(glass) => setState((current) => ({ ...current, customGlassType: glass }))}
                       />
-                    )
-                  })}
-                </div>
-              </StepSection>
+                    </div>
+                  </div>
+                }
+              />
             )}
 
-            <StepSection
+            {state.mode === 'personalizada' && (
+              <CatalogStep
+                step={4}
+                title="Filtro"
+                description="Opcional. Primero los que sirven para el tamaño de tu pecera"
+                isCompleted={selectedFiltro !== null}
+                isLocked={!step2Done}
+                items={catalog.filtros}
+                getAvailability={filtro => equipmentAvailability(filtro, litrosBase)}
+                emptyText="Todavía no hay filtros en el catálogo."
+                renderItem={(filtro, availability) => (
+                  <ProductCard
+                    key={filtro.id}
+                    item={filtro}
+                    detail={rangeDetail(filtro)}
+                    availability={availability}
+                    selected={state.selectedFiltroId === filtro.id}
+                    onClick={() => handleSelectFiltro(filtro.id)}
+                  />
+                )}
+              />
+            )}
+
+            <CatalogStep
               step={state.mode === 'personalizada' ? 5 : 4}
               title="Sistema de iluminación"
-              description="Elige la luz adecuada según el tamaño de tu pecera y sus habitantes"
-              isCompleted={step4Done}
-              isLocked={!step3Done}
-            >
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {ILUMINACIONES.map(luz => {
-                  const compatible = litrosBase > 0
-                    ? litrosBase >= luz.minLitros && litrosBase <= luz.maxLitros
-                    : true
-                  return (
-                    <IluminacionCard
-                      key={luz.id}
-                      luz={luz}
-                      selected={state.selectedIluminacionId === luz.id}
-                      compatible={compatible}
-                      onClick={() => compatible && handleSelectIluminacion(luz.id)}
-                    />
-                  )
-                })}
-              </div>
-            </StepSection>
+              description="Opcional. Primero las que sirven para el tamaño de tu pecera"
+              isCompleted={selectedIluminacion !== null}
+              isLocked={!step2Done}
+              items={catalog.luces}
+              getAvailability={luz => lightAvailability(luz, litrosBase)}
+              emptyText="Todavía no hay iluminación en el catálogo."
+              renderItem={(luz, availability) => (
+                <ProductCard
+                  key={luz.id}
+                  item={luz}
+                  detail={lightDetail(luz)}
+                  availability={availability}
+                  selected={state.selectedIluminacionId === luz.id}
+                  onClick={() => handleSelectIluminacion(luz.id)}
+                />
+              )}
+            />
 
-            <StepSection
+            <CatalogStep
               step={state.mode === 'personalizada' ? 6 : 5}
               title="Accesorios adicionales"
-              description="Completa tu pecera con los extras que necesitás"
+              description="Opcional. Calentadores y decoración"
               isCompleted={accesoriosActivos.length > 0}
-              isLocked={!step4Done}
-            >
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {ACCESORIOS_OPCIONALES.map(accesorio => (
-                  <AccesorioCard
-                    key={accesorio.id}
-                    accesorio={accesorio}
-                    selected={!!state.accesoriosSeleccionados[accesorio.id]}
-                    onClick={() => handleToggleAccesorio(accesorio.id)}
-                  />
-                ))}
-              </div>
-            </StepSection>
+              isLocked={!step2Done}
+              items={catalog.accesorios}
+              getAvailability={accesorio => accessoryAvailability(accesorio, litrosBase)}
+              emptyText="Todavía no hay accesorios en el catálogo."
+              renderItem={(accesorio, availability) => (
+                <ProductCard
+                  key={accesorio.id}
+                  item={accesorio}
+                  detail={accesorio.grupo === 'calentador' ? rangeDetail(accesorio) ?? 'Calentador' : 'Decoración'}
+                  availability={availability}
+                  selected={Boolean(state.accesoriosSeleccionados[accesorio.id])}
+                  onClick={() => handleToggleAccesorio(accesorio.id)}
+                />
+              )}
+            />
 
-            <StepSection
+            <CatalogStep
               step={state.mode === 'personalizada' ? 7 : 6}
               title="Peces y fauna"
-              description={
-                state.waterType
-                  ? `Mostrando especies de agua ${state.waterType}`
-                  : 'Selecciona el tipo de agua primero'
-              }
-              isCompleted={Object.keys(state.fishQuantities).length > 0}
-              isLocked={!step4Done}
-            >
-              {litrosBase > 0 && (
+              description={waterType ? `Opcional. Especies de agua ${waterType}` : 'Selecciona el tipo de agua primero'}
+              isCompleted={totalPeces > 0}
+              isLocked={!step2Done}
+              items={availableFish}
+              getAvailability={fish => fishAvailability(fish, litrosBase, fishItems)}
+              columns="sm:grid-cols-2"
+              emptyText={`Todavía no hay peces de agua ${waterType} en el catálogo.`}
+              before={
                 <div className="mb-4">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Densidad del acuario</span>
@@ -656,40 +647,42 @@ export function ArmaTuPeceraBuilder() {
                     </p>
                   )}
                 </div>
+              }
+              renderItem={(fish, availability) => (
+                <FishCard
+                  key={fish.id}
+                  fish={fish}
+                  quantity={state.fishQuantities[fish.id] ?? 0}
+                  limit={fishLimit(fish, litrosBase, fishItems)}
+                  availability={availability}
+                  onAdd={() => handleFishQty(fish, 1)}
+                  onRemove={() => handleFishQty(fish, -1)}
+                />
               )}
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {availableFish.map(fish => {
-                  const qty = state.fishQuantities[fish.id] ?? 0
-                  const isIncompatible = incompatibleFishIds.has(fish.id)
-                  return (
-                    <FishCard
-                      key={fish.id}
-                      fish={fish}
-                      qty={qty}
-                      isIncompatible={isIncompatible}
-                      onAdd={() => handleFishQty(fish.id, 1)}
-                      onRemove={() => handleFishQty(fish.id, -1)}
-                    />
-                  )
-                })}
-              </div>
-            </StepSection>
+            />
 
             <VistaPecera3D
-              waterType={state.waterType}
-              pecera={selectedPrediseno ?? selectedPecera}
-              filtroId={state.selectedFiltroId}
-              iluminacionId={state.selectedIluminacionId}
-              accesoriosSeleccionados={state.accesoriosSeleccionados}
-              fishQuantities={state.fishQuantities}
+              waterType={waterType}
+              pecera={selectedPecera}
+              kitDescription={isKit && selectedPecera ? catalog.kits.find(kit => kit.id === selectedPecera.id)?.description ?? '' : null}
+              hasFilter={selectedFiltro !== null}
+              hasLight={selectedIluminacion !== null}
+              accesorios={accesoriosActivos}
+              peces={fishItems}
             />
           </div>
 
           <div className="sticky top-4 self-start">
             <ResumenSidebar
-              state={state}
-              selectedAquarium={selectedPrediseno ?? selectedPecera}
+              waterType={waterType}
+              pecera={selectedPecera}
+              isKit={isKit}
+              isCustom={isCustom}
+              filtro={selectedFiltro}
+              iluminacion={selectedIluminacion}
+              accesorios={accesoriosActivos}
+              fishItems={fishItems}
+              faltaFiltro={faltaFiltro}
               total={total}
               litrosUsados={litrosUsados}
               totalPeces={totalPeces}
@@ -705,7 +698,8 @@ export function ArmaTuPeceraBuilder() {
               onClearDraft={handleClearDraft}
               onPrint={handlePrint}
               onAddToCart={handleAddToCart}
-              canAddToCart={canAddQuote}
+              canAddToCart={budget?.ok ?? false}
+              cartProblem={budget && !budget.ok ? budget.message : null}
               hasDraft={hasDraft}
             />
           </div>
@@ -713,6 +707,21 @@ export function ArmaTuPeceraBuilder() {
       </div>
     </>
   )
+}
+
+const tankDetail = (tank: Pecera) => `${tank.litros ? `${tank.litros} L · ` : ''}${tank.dimensions}`
+
+function rangeDetail({ desde, hasta }: Equipo) {
+  if (desde !== undefined && hasta !== undefined) return `Para peceras de ${desde} a ${hasta} L`
+  if (desde !== undefined) return `Para peceras desde ${desde} L`
+  return hasta !== undefined ? `Para peceras de hasta ${hasta} L` : undefined
+}
+
+function lightDetail({ tamanos }: Iluminacion) {
+  if (tamanos.length === 0) return undefined
+  if (tamanos.length === TANK_SIZES.length) return 'Para cualquier tamaño de pecera'
+  const names = { pequena: 'pequeñas', mediana: 'medianas', grande: 'grandes' }
+  return `Para peceras ${tamanos.map(size => names[size]).join(' y ')}`
 }
 
 function PrintRow({ label, value }: { label: string; value: string }) {
@@ -774,249 +783,5 @@ function WaterTypeCard({ type, selected, onClick }: { type: WaterType; selected:
       <div className="text-sm font-medium text-foreground">{config.label}</div>
       <div className="mt-1 text-xs text-muted-foreground">{config.description}</div>
     </button>
-  )
-}
-
-function PredisenoCard({ pecera, selected, onClick }: { pecera: PeceraPrediseno; selected: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-lg border p-4 text-left transition-colors ${
-        selected ? 'border-teal bg-secondary ring-1 ring-teal' : 'border-border bg-background hover:border-teal hover:bg-secondary'
-      }`}
-    >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-foreground">{pecera.name}</span>
-        <span className="font-mono text-xs text-muted-foreground">{pecera.litros}L</span>
-      </div>
-      <p className="mb-2 text-xs text-muted-foreground">{pecera.descripcion}</p>
-      <ul className="mb-3 grid gap-0.5">
-        {pecera.incluye.map(item => (
-          <li key={item} className="flex items-center gap-1.5 text-xs text-foreground/80">
-            <CheckCircle className="h-3 w-3 shrink-0 text-green-500" />
-            {item}
-          </li>
-        ))}
-      </ul>
-      <div className="font-mono text-sm font-bold text-primary">{formatColones(pecera.price)}</div>
-    </button>
-  )
-}
-
-function PeceraCard({ pecera, selected, onClick }: { pecera: Pecera; selected: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-lg border p-3 text-left transition-colors ${
-        selected ? 'border-teal bg-secondary ring-1 ring-teal' : 'border-border bg-background hover:border-teal hover:bg-secondary'
-      }`}
-    >
-      <div className="relative mb-1 h-40 w-full">
-        <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20" />
-        <div className="absolute inset-1.5 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30" />
-        <div className="absolute inset-3 flex items-center justify-center rounded-md bg-card shadow">
-          {pecera.image ? (
-            <img src={pecera.image} alt={pecera.name} className="h-full w-full rounded-md object-cover" />
-          ) : (
-            <FishIcon className="h-8 w-8 text-primary/50" />
-          )}
-        </div>
-      </div>
-      <span className="mb-1 inline-block rounded-sm bg-accent/20 px-1.5 py-0.5 font-mono text-xs text-teal">{pecera.litros}L</span>
-      <div className="mb-0.5 text-sm font-medium text-foreground">{pecera.name}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">{pecera.dimensions}</div>
-      <div className="mt-2 font-mono text-sm font-medium text-primary">{formatColones(pecera.price)}</div>
-    </button>
-  )
-}
-
-function FiltroCard({
-  filtro,
-  selected,
-  compatible,
-  litrosPecera,
-  onClick,
-}: {
-  filtro: Filtro
-  selected: boolean
-  compatible: boolean
-  litrosPecera: number | null
-  onClick: () => void
-}) {
-  const rangeLabel =
-    filtro.maxLitros === Infinity
-      ? `${filtro.minLitros}L+`
-      : `${filtro.minLitros}-${filtro.maxLitros}L`
-
-  return (
-    <div
-      onClick={onClick}
-      className={`rounded-lg border p-3 transition-colors ${
-        !compatible
-          ? 'cursor-not-allowed opacity-40'
-          : selected
-            ? 'cursor-pointer border-teal bg-secondary ring-1 ring-teal'
-            : 'cursor-pointer border-border bg-background hover:border-teal hover:bg-secondary'
-      }`}
-    >
-      <div className="relative mb-1 h-40 w-full">
-        <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20" />
-        <div className="absolute inset-1.5 rounded-lg bg-gradient-to-br from-primary/30 to-accent/30" />
-        <div className="absolute inset-3 flex items-center justify-center rounded-md bg-card shadow">
-          {filtro.image ? (
-            <img src={filtro.image} alt={filtro.name} className="h-full w-full rounded-md object-cover" />
-          ) : (
-            <FishIcon className="h-8 w-8 text-primary/50" />
-          )}
-        </div>
-      </div>
-      <span className={`mb-1 inline-block rounded-sm px-1.5 py-0.5 text-xs ${compatible ? 'bg-accent/20 text-teal' : 'bg-destructive/20 text-destructive'}`}>
-        {compatible ? 'Compatible' : 'Incompatible'}
-      </span>
-      <div className="mb-0.5 text-sm font-medium text-foreground">{filtro.name}</div>
-      {!compatible && litrosPecera !== null && (
-        <p className="mb-2 text-xs text-destructive">
-          Requiere una pecera entre {filtro.minLitros}L y {filtro.maxLitros === Infinity ? 'más litros' : `${filtro.maxLitros}L`}
-        </p>
-      )}
-      <div className="mt-0.5 text-xs text-muted-foreground">{filtro.tipo} · {rangeLabel}</div>
-      <div className="mt-2 font-mono text-sm font-medium text-primary">{formatColones(filtro.price)}</div>
-    </div>
-  )
-}
-
-function IluminacionCard({ luz, selected, compatible, onClick }: { luz: Iluminacion; selected: boolean; compatible: boolean; onClick: () => void }) {
-  return (
-    <div
-      onClick={onClick}
-      className={`rounded-lg border p-3 transition-colors ${
-        !compatible ? 'cursor-not-allowed opacity-40'
-          : selected ? 'cursor-pointer border-teal bg-secondary ring-1 ring-teal'
-            : 'cursor-pointer border-border bg-background hover:border-teal hover:bg-secondary'
-      }`}
-    >
-      <div className="relative mb-1 flex h-24 w-full items-center justify-center rounded-lg bg-gradient-to-br from-yellow-100/30 to-orange-100/30">
-        <Lightbulb className={`h-8 w-8 ${selected ? 'text-yellow-500' : 'text-yellow-400/60'}`} />
-      </div>
-      <span className={`mb-1 inline-block rounded-sm px-1.5 py-0.5 text-xs ${compatible ? 'bg-accent/20 text-teal' : 'bg-destructive/20 text-destructive'}`}>
-        {compatible ? luz.tipo : 'Incompatible'}
-      </span>
-      <div className="text-sm font-medium text-foreground">{luz.name}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">{luz.potencia} · {luz.cobertura}</div>
-      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{luz.descripcion}</p>
-      <div className="mt-2 font-mono text-sm font-medium text-primary">{formatColones(luz.price)}</div>
-    </div>
-  )
-}
-
-function AccesorioCard({ accesorio, selected, onClick }: { accesorio: AccesorioOpcional; selected: boolean; onClick: () => void }) {
-  const categoryEmoji: Record<string, string> = {
-    calefaccion: '🌡️',
-    co2: '💨',
-    sustrato: '🪨',
-    proteccion: '🛡️',
-    monitoreo: '📊',
-    mantenimiento: '🧹',
-    'tratamiento-agua': '💧',
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-lg border p-3 text-left transition-colors ${
-        selected ? 'border-teal bg-secondary ring-1 ring-teal' : 'border-border bg-background hover:border-teal hover:bg-secondary'
-      }`}
-    >
-      <div className="mb-1 flex items-start justify-between gap-2">
-        <span className="text-xl">{categoryEmoji[accesorio.categoria] ?? '📦'}</span>
-        {selected && <CheckCircle className="h-4 w-4 shrink-0 text-teal" />}
-      </div>
-      <div className="text-sm font-medium text-foreground">{accesorio.name}</div>
-      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{accesorio.descripcion}</p>
-      <div className="mt-2 font-mono text-sm font-medium text-primary">{formatColones(accesorio.price)}</div>
-    </button>
-  )
-}
-
-const TEMPERAMENT_BADGE: Record<Fish['temperament'], { label: string; className: string }> = {
-  pacifico: { label: 'Pacífico', className: 'bg-accent/20 text-teal' },
-  solitario: { label: 'Solitario', className: 'bg-accent/20 text-teal' },
-  agresivo: { label: 'Agresivo', className: 'bg-destructive/20 text-destructive' },
-  semiagresivo: { label: 'Semiagresivo', className: 'bg-sand/30 text-sand' },
-  predador: { label: 'Predador', className: 'bg-destructive/20 text-destructive' },
-}
-
-function FishCard({
-  fish,
-  qty,
-  isIncompatible,
-  onAdd,
-  onRemove,
-}: {
-  fish: Fish
-  qty: number
-  isIncompatible: boolean
-  onAdd: () => void
-  onRemove: () => void
-}) {
-  const badge = TEMPERAMENT_BADGE[fish.temperament]
-  const isBlocked = isIncompatible && qty === 0
-
-  return (
-    <div className={`rounded-lg border p-3 transition-colors ${
-      isBlocked ? 'pointer-events-none opacity-40'
-        : qty > 0 ? 'border-teal bg-secondary ring-1 ring-teal'
-          : 'border-border bg-background'
-    }`}>
-      <div className="mb-1.5 flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="relative h-14 w-14 shrink-0">
-            <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20" />
-            <div className="absolute inset-1 rounded-md bg-gradient-to-br from-primary/30 to-accent/30" />
-            <div className="absolute inset-2 flex items-center justify-center rounded-sm bg-card shadow">
-              {fish.image ? (
-                <img src={fish.image} alt={fish.name} className="h-full w-full rounded-sm object-cover" />
-              ) : (
-                <FishIcon className="h-4 w-4 text-primary/50" />
-              )}
-            </div>
-          </div>
-          <div>
-            <div className="text-sm font-medium leading-tight text-foreground">{fish.name}</div>
-            <span className={`inline-block rounded-sm px-1.5 py-0.5 text-xs ${badge.className}`}>{badge.label}</span>
-          </div>
-        </div>
-        <div className="shrink-0 text-right">
-          <div className="font-mono text-xs text-primary">{formatColones(fish.price)}</div>
-          <div className="text-xs text-muted-foreground">c/u</div>
-        </div>
-      </div>
-      <p className="mb-2.5 line-clamp-2 text-xs text-muted-foreground">{fish.description}</p>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">Máx. {fish.maxQuantity}</span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={qty === 0}
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Minus className="h-3 w-3" />
-          </button>
-          <span className="w-5 text-center font-mono text-sm font-medium text-foreground">{qty}</span>
-          <button
-            type="button"
-            onClick={onAdd}
-            disabled={qty >= fish.maxQuantity}
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }

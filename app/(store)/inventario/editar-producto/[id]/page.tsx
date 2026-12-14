@@ -15,7 +15,7 @@ async function cargarProducto(id: string) {
   const [productoRes, inventarioRes, categoriasRes] = await Promise.all([
     supabase
       .from('products')
-      .select('id, sku, name, brand, description, category_id, price, cost, is_featured, images')
+      .select('id, sku, name, brand, description, category_id, price, cost, is_featured, images, meta, dimensions')
       .eq('id', id)
       .single(),
     supabase

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TANK_SIZES, WATER_TYPES } from '@/lib/aquarium-data'
 
 export const UBICACIONES = [
   'Bodega A',
@@ -117,6 +118,37 @@ export type SalidaProductoValues = z.infer<typeof salidaProductoSchema>
 // Independiente de cualquier schema de animal — no comparte forma con
 // registroEntradaSchema ni con el alta de animal (agregar-animal/page.tsx).
 
+// Un campo vacío del formulario llega como '' y significa "sin dato", no cero.
+const numeroOpcional = (maximo: number) => z.preprocess(
+  (value) => value === '' || value === null ? undefined : value,
+  z.coerce
+    .number({ invalid_type_error: 'Ingrese un número válido' })
+    .min(0, 'No puede ser negativo')
+    .max(maximo, `No puede superar ${maximo}`)
+    .optional(),
+)
+
+// Datos opcionales para "Arma tu Pecera". El servidor decide cuáles guardar
+// según la categoría (ver productAquariumColumns).
+export const datosPeceraSchema = z.object({
+  litros: numeroOpcional(10000),
+  agua: z.enum(WATER_TYPES).optional(),
+  ancho: numeroOpcional(1000),
+  fondo: numeroOpcional(1000),
+  alto: numeroOpcional(1000),
+  desde: numeroOpcional(10000),
+  hasta: numeroOpcional(10000),
+  tamanos: z.array(z.enum(TANK_SIZES)).optional(),
+}).superRefine((data, ctx) => {
+  if (data.desde !== undefined && data.hasta !== undefined && data.hasta < data.desde) {
+    ctx.addIssue({ code: 'custom', path: ['hasta'], message: 'Debe ser mayor o igual que "Desde"' })
+  }
+  const medidas = [data.ancho, data.fondo, data.alto].filter(Boolean)
+  if (medidas.length > 0 && medidas.length < 3) {
+    ctx.addIssue({ code: 'custom', path: ['alto'], message: 'Complete ancho, fondo y alto, o deje los tres vacíos' })
+  }
+})
+
 const datosProductoSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es requerido').max(200),
   brand: z.string().trim().max(200).optional(),
@@ -142,6 +174,7 @@ const datosProductoSchema = z.object({
     .min(0, 'No puede ser negativo')
     .optional(),
   supplier: z.string().max(200).optional(),
+  pecera: datosPeceraSchema.optional(),
 })
 
 export const productoSchema = datosProductoSchema.extend({

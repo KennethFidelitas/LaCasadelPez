@@ -9,6 +9,8 @@ interface StepSectionProps {
   description?: string
   isCompleted: boolean
   isLocked: boolean
+  /** Lo que va junto al título, por ejemplo el buscador. */
+  action?: ReactNode
   children: ReactNode
 }
 
@@ -18,6 +20,7 @@ export function StepSection({
   description,
   isCompleted,
   isLocked,
+  action,
   children,
 }: StepSectionProps) {
   return (
@@ -38,14 +41,14 @@ export function StepSection({
         >
           {isCompleted ? <CheckCircle2 className="h-3.5 w-3.5" /> : step}
         </div>
-        <div className="flex flex-1 items-center justify-between">
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-medium text-foreground">{title}</h2>
             {description && (
               <p className="text-xs text-muted-foreground">{description}</p>
             )}
           </div>
-          {isLocked && <Lock className="h-4 w-4 text-muted-foreground" />}
+          {isLocked ? <Lock className="h-4 w-4 text-muted-foreground" /> : action}
         </div>
       </div>
 

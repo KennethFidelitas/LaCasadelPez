@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm, Controller, FormProvider } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { ArrowRight, X } from 'lucide-react'
@@ -13,6 +13,7 @@ import {
   UBICACION_LABELS,
 } from '@/lib/inventario/schemas'
 import { actualizarProducto } from '@/lib/inventario/actions'
+import { readProductAquariumData } from '@/lib/aquarium-data'
 import { useGestionImagenes } from '@/hooks/use-gestion-imagenes'
 
 import { Button } from '@/components/ui/actions/button'
@@ -28,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/forms/select'
+import { CamposArmaPecera } from '@/components/inventario/campos-arma-pecera'
 import { DialogoAjusteStock } from '@/components/inventario/dialogo-ajuste-stock'
 
 interface CategoriaProducto {
@@ -46,6 +48,8 @@ interface ProductoAEditar {
   cost: number
   is_featured: boolean
   images: string[] | null
+  meta: unknown
+  dimensions: unknown
 }
 
 interface InventarioProducto {
@@ -76,12 +80,7 @@ export function FormularioEditarProducto({
     removeNewFile,
   } = useGestionImagenes({ initialImages: producto.images ?? [] })
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    formState: { errors, isSubmitting },
-  } = useForm<EditarProductoValues>({
+  const form = useForm<EditarProductoValues>({
     resolver: zodResolver(editarProductoSchema),
     defaultValues: {
       name: producto.name,
@@ -94,8 +93,10 @@ export function FormularioEditarProducto({
       location: inventario.location as EditarProductoValues['location'],
       low_stock_threshold: inventario.low_stock_threshold,
       supplier: '',
+      pecera: readProductAquariumData(producto.meta, producto.dimensions),
     },
   })
+  const { register, handleSubmit, control, formState: { errors, isSubmitting } } = form
 
 function handleImagesChange(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? [])
@@ -118,6 +119,7 @@ function handleImagesChange(event: React.ChangeEvent<HTMLInputElement>) {
   }
 
   return (
+    <FormProvider {...form}>
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {/* Información básica */}
       <Card>
@@ -242,6 +244,8 @@ function handleImagesChange(event: React.ChangeEvent<HTMLInputElement>) {
           </div>
         </CardContent>
       </Card>
+
+      <CamposArmaPecera categorias={categorias} />
 
       {/* Inventario y logística */}
       <Card>
@@ -399,5 +403,6 @@ function handleImagesChange(event: React.ChangeEvent<HTMLInputElement>) {
         </CardFooter>
       </Card>
     </form>
+    </FormProvider>
   )
 }

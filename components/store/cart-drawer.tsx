@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/forms/textarea'
 import { useCart } from '@/lib/cart-context'
 import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB } from '@/lib/orders/payment-proof'
 import { formatPrice } from '@/lib/format'
-import { aquariumQuoteTotal } from '@/lib/aquarium-quote'
+import { AquariumQuoteCard } from '@/components/store/aquarium-quote-card'
 
 type Step = 'cart' | 'payment' | 'success'
 type PaymentMethod = 'sinpe' | 'transferencia'
@@ -43,7 +43,7 @@ const STORE_BANK_INFO = {
 }
 
 export function CartDrawer() {
-  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart, aquariumQuotes, removeAquariumQuote, totalItems } = useCart()
+  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart, aquariumQuotes, totalItems } = useCart()
 
   const [step, setStep] = useState<Step>('cart')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('sinpe')
@@ -55,6 +55,7 @@ export function CartDrawer() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
+  const [sentQuoteNumber, setSentQuoteNumber] = useState<string | null>(null)
   const [confirmationEmailSent, setConfirmationEmailSent] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -169,30 +170,20 @@ export function CartDrawer() {
           {/* ── Step 1: Carrito ───────────────────────────────────── */}
           {step === 'cart' && (
             <div className="px-4 py-4">
+              {sentQuoteNumber && (
+                <div role="status" className="mb-4 rounded-lg border border-green-600/30 bg-green-50 p-3 text-sm text-green-900">
+                  <p className="font-semibold">¡La tienda recibió tu solicitud!</p>
+                  <p className="mt-1">
+                    Tu número es <span className="font-mono font-bold">#{sentQuoteNumber}</span>. Guardalo: te
+                    contactaremos para acordar la pecera y el precio final.
+                  </p>
+                  <button onClick={() => setSentQuoteNumber(null)} className="mt-2 text-xs font-medium underline">Entendido</button>
+                </div>
+              )}
               {aquariumQuotes.length > 0 && (
                 <section className="mb-4 space-y-3" aria-label="Presupuestos de pecera">
                   {aquariumQuotes.map((quote) => (
-                    <article key={quote.id} className="rounded-lg border p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-semibold">{quote.name}</h3>
-                          <p className="text-xs text-muted-foreground">{quote.dimensions} · {quote.liters} L · Agua {quote.waterType}</p>
-                        </div>
-                        <Button variant="ghost" size="icon" onClick={() => removeAquariumQuote(quote.id)} aria-label={`Quitar presupuesto de ${quote.name}`}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <ul className="mt-2 space-y-1 text-sm">
-                        {quote.components.map((item, index) => (
-                          <li key={index} className="flex justify-between gap-2">
-                            <span>{item.quantity} × {item.name}</span>
-                            <span>{formatPrice(item.quantity * item.unitPrice)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-3 border-t pt-2 text-sm font-semibold">Total del presupuesto {formatPrice(aquariumQuoteTotal(quote))}</p>
-                      <p className="text-xs text-muted-foreground">Este presupuesto se confirma con la tienda.</p>
-                    </article>
+                    <AquariumQuoteCard key={quote.id} quote={quote} onSent={setSentQuoteNumber} />
                   ))}
                 </section>
               )}
