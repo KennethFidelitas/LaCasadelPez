@@ -1,5 +1,6 @@
 'use server'
 
+import { readPosSettings } from '@/lib/pos/settings-store'
 import { activeBorrowers } from '@/lib/customers/credit-access'
 
 import { z } from 'zod'
@@ -56,7 +57,7 @@ function dateInputValue(value: string | null | undefined) {
   return value.slice(0, 10)
 }
 
-async function requireStaffUser() {
+async function requireStaffUser(write = false) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -77,6 +78,9 @@ async function requireStaffUser() {
     throw new Error('Tu usuario no tiene permisos para gestionar créditos.')
   }
 
+  if (write && profile.role !== 'admin' && !(await readPosSettings()).settings.employeeCredit) {
+    throw new Error('No tenés permiso para modificar créditos.')
+  }
   return user.id
 }
 
@@ -150,7 +154,7 @@ export async function getCreditManagementData(): Promise<CreditManagementData> {
 
 export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const issuedBy = await requireStaffUser()
+    const issuedBy = await requireStaffUser(true)
     const parsed = creditSchema.safeParse(input)
 
     if (!parsed.success) {
@@ -241,7 +245,7 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
 
 export async function deleteCredit(id: string): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await requireStaffUser()
+    await requireStaffUser(true)
     const parsed = z.string().uuid().safeParse(id)
     if (!parsed.success) return { ok: false, message: 'Crédito inválido.' }
 

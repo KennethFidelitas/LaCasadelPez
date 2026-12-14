@@ -71,6 +71,9 @@ import {
 import { loadAlertConfig } from '@/lib/dashboard-alerts-actions'
 import { formatDateTime, formatPrice } from '@/lib/format'
 import { withInventoryStock } from '@/lib/catalog/inventory'
+import { PosSettingsForm } from '@/components/admin/pos-settings'
+import { defaults, methods, posTotals, type PosSettings } from '@/lib/pos/settings'
+import { loadPosSettings } from '@/lib/pos/settings-actions'
 import { createPosSale, getPosCashSession, getPosCreditCustomers, setPosCashSession } from '@/lib/pos/actions'
 import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from '@/lib/pos/types'
 import type { ReporteOrdenesProduccion } from '@/lib/ordenes-produccion/report'
@@ -330,8 +333,20 @@ export function AdminDashboard({
     () => cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [cartItems],
   )
-  const invalidDiscount = discount < 0 || discount > subtotal
-  const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100)
+  const [settings, setSettings] = useState(defaults)
+  const [settingsReady, setSettingsReady] = useState<boolean | null>(null)
+  const { tax, total, limit } = posTotals(subtotal, discount, settings)
+  const invalidDiscount = discount < 0 || discount > limit
+
+  function applySettings(next: PosSettings) {
+    setSettings(next)
+    if (!cashSessionOpen) setOpeningCash(next.openingCash)
+    if (!next.methods.includes(paymentMethod)) {
+      setPaymentMethod(next.methods[0])
+      setCashReceived(0)
+      setCardAmount(0)
+    }
+  }
 
   const cashSalesAmount =
     paymentMethod === 'efectivo'
@@ -364,13 +379,21 @@ export function AdminDashboard({
 
   useEffect(() => {
     let active = true
-    getPosCashSession()
-      .then((session) => {
-        if (!active || !session) return
-        setCashSessionOpen(true)
-        setOpeningCash(session.openingCash)
+    Promise.all([getPosCashSession(), loadPosSettings()])
+      .then(([session, config]) => {
+        if (!active) return
+        setSettings(config.settings)
+        setSettingsReady(config.ready)
+        setPaymentMethod(current => config.settings.methods.includes(current) ? current : config.settings.methods[0])
+        setCashSessionOpen(Boolean(session))
+        setOpeningCash(session?.openingCash ?? config.settings.openingCash)
       })
-      .catch(() => { if (active) toast.error('No se pudo consultar el estado de la caja.') })
+      .catch(() => {
+        if (active) {
+          setSettingsReady(false)
+          toast.error('No se pudo consultar el estado de la caja.')
+        }
+      })
       .finally(() => { if (active) setCashSessionLoading(false) })
     return () => { active = false }
   }, [])
@@ -381,14 +404,19 @@ export function AdminDashboard({
         const session = await setPosCashSession(cashSessionOpen
           ? { action: 'close', amount: closingCash, notes: cashNotes }
           : { action: 'open', amount: openingCash })
+        if (session && 'error' in session) {
+          toast.error(session.error)
+          return
+        }
         setCashSessionOpen(Boolean(session))
+        if (!session) setOpeningCash(settings.openingCash)
         if (session) {
           setOpeningCash(session.openingCash)
           setClosingCash(0)
           setCashNotes('')
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'No se pudo actualizar la caja.')
+        toast.error('No se pudo actualizar la caja.')
       }
     })
   }
@@ -530,7 +558,7 @@ export function AdminDashboard({
     }
 
     if (invalidDiscount) {
-      toast.error('El descuento debe estar entre cero y el subtotal.')
+      toast.error('El descuento supera el límite permitido.')
       return
     }
 
@@ -553,6 +581,7 @@ export function AdminDashboard({
       try {
         const sale = await createPosSale({
           items: cartItems,
+          expectedTotal: total,
           discount,
           paymentMethod: getPaymentMethodLabel(paymentMethod),
           cashReceived,
@@ -890,7 +919,7 @@ export function AdminDashboard({
                     <CardContent className="grid gap-3">
                       {isAlertEnabled('caja_abierta') && (
                         <AlertRow
-                          title={`Caja principal ${cashSessionOpen ? 'abierta' : 'cerrada'}`}
+                          title={`${settings.terminal} ${cashSessionOpen ? 'abierta' : 'cerrada'}`}
                           detail={`Monto inicial ${formatPrice(openingCash)} · efectivo esperado ${formatPrice(expectedCash)}`}
                         />
                       )}
@@ -1012,25 +1041,18 @@ export function AdminDashboard({
                       >
                         {cashSessionOpen ? 'Cerrar caja' : 'Abrir caja'}
                       </Button>
-                        {[
-                          { value: 'efectivo', label: 'Efectivo' },
-                          { value: 'tarjeta', label: 'Tarjeta' },
-                          { value: 'credito', label: 'Crédito' },
-                          { value: 'mixto', label: 'Mixto' },
-                        ].map((method) => (
+                        {settings.methods.map(method => (
                           <Button
-                            key={method.value}
-                            variant={paymentMethod === method.value ? 'default' : 'outline'}
+                            key={method}
+                            variant={paymentMethod === method ? 'default' : 'outline'}
                             size="sm"
                             onClick={() => {
-                              setPaymentMethod(
-                                method.value as 'efectivo' | 'tarjeta' | 'credito' | 'mixto'
-                              )
+                              setPaymentMethod(method)
                               setCashReceived(0)
                               setCardAmount(0)
                             }}
                           >
-                            {method.label}
+                            {methods[method]}
                           </Button>
                         ))}
                       </div>
@@ -1079,12 +1101,15 @@ export function AdminDashboard({
                             <Minus className="h-4 w-4" />
                           </Button>
                           <span className="min-w-24 text-right text-sm font-medium">{formatPrice(discount)}</span>
-                          <Button size="icon-sm" variant="outline" disabled={discount + 5000 > subtotal} onClick={() => setDiscount((current) => current + 5000)}>
+                          <Button size="icon-sm" variant="outline" disabled={discount >= limit} onClick={() => setDiscount((current) => Math.min(limit, current + 5000))}>
                             <Plus className="h-4 w-4" />
                           </Button>
                         </div>
                       </div>
-                      {invalidDiscount && <p role="alert" className="mt-2 text-sm text-destructive">El descuento debe estar entre cero y el subtotal.</p>}
+                      <div className="mt-3 flex justify-between text-sm">
+                        <span>Impuesto ({settings.taxRate}%)</span><span>{formatPrice(tax)}</span>
+                      </div>
+                      {invalidDiscount && <p role="alert" className="mt-2 text-sm text-destructive">El descuento supera el límite permitido.</p>}
                       <div className="mt-4 flex items-center justify-between border-t pt-4">
                         <span className="font-medium text-foreground">Total</span>
                         <span className="text-xl font-semibold text-foreground">{formatPrice(total)}</span>
@@ -1319,7 +1344,7 @@ export function AdminDashboard({
                     <div className="rounded-lg border p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <p className="font-medium text-foreground">Gestión de caja</p>
+                          <p className="font-medium text-foreground">{settings.terminal}</p>
                           <p className="mt-1 text-sm text-muted-foreground">
                             Controla apertura, efectivo esperado y cierre de caja.
                           </p>
@@ -2021,27 +2046,14 @@ export function AdminDashboard({
                   <CardHeader>
                     <CardTitle>Configuración operativa</CardTitle>
                     <CardDescription>
-                      Lo que deberia existir para dejar el sistema listo por sucursal.
+                      Al guardar, ambas pantallas de POS usarán el mismo impuesto. Revisá el porcentaje antes de confirmar. El monto sugerido rige desde la próxima apertura.
                     </CardDescription>
                   </CardHeader>
 
                   <CardContent className="grid gap-3">
-                    <SettingRow
-                      title="Formas de pago"
-                      detail="Efectivo, tarjeta, SINPE, mixto y crédito."
-                    />
-                    <SettingRow
-                      title="Caja y terminales"
-                      detail="Montos iniciales, cierres y responsables."
-                    />
-                    <SettingRow
-                      title="Impuestos y descuentos"
-                      detail="Reglas para venta directa y e-commerce."
-                    />
-                    <SettingRow
-                      title="Permisos"
-                      detail="Administrador, caja, inventario y producción."
-                    />
+                    {settingsReady === null ? <p>Cargando configuración…</p> : settingsReady
+                      ? <PosSettingsForm initial={settings} onSaved={applySettings} />
+                      : <p role="alert">No se pudo cargar la configuración. Verificá la conexión y la migración 023.</p>}
                     <div className="pt-2">
                       <Button variant="outline" asChild>
                         <Link href="/admin/marketing">
@@ -2208,15 +2220,6 @@ function ReportLine({ title, value }: { title: string; value: string }) {
     <div className="rounded-lg border p-4">
       <p className="text-sm text-muted-foreground">{title}</p>
       <p className="mt-2 font-medium text-foreground">{value}</p>
-    </div>
-  )
-}
-
-function SettingRow({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="rounded-lg border p-4">
-      <p className="font-medium text-foreground">{title}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
     </div>
   )
 }
