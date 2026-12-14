@@ -3,26 +3,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle, Fish as FishIcon, Lightbulb, Minus, Package, Plus, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import type { AquariumSelection } from '@/lib/aquarium-quote'
 import { useCart } from '@/lib/cart-context'
 import { StepSection } from './StepSection'
 import { ResumenSidebar } from './ResumenSidebar'
 import { VistaPecera3D } from './VistaPecera3D'
+import { CustomPeceraCard } from './CustomPeceraCard'
 import {
   CUSTOM_PECERA_ID,
   DEFAULT_CUSTOM_DIMENSIONS,
   DEFAULT_CUSTOM_GLASS_TYPE,
-  CustomPeceraCard,
+  LITROS_POR_PEZ,
+  buildAquariumBudget,
   calculateCustomLitros,
-  calculateCustomPrice,
-  formatCustomDimensions,
-} from './CustomPeceraCard'
+  customPecera,
+  fishConflict,
+  fishLimit,
+} from './rules'
 import {
   ACCESORIOS_OPCIONALES,
   FILTROS,
   ILUMINACIONES,
-  PECERAS,
   PECERAS_PREDISENO,
-  PECES,
   formatColones,
 } from './data'
 import type {
@@ -38,15 +40,7 @@ import type {
   WaterType,
 } from './types'
 
-const LITROS_POR_PEZ = 5
 const DRAFT_STORAGE_KEY = 'arma-tu-pecera-draft'
-const incompatibleTemperaments = new Set(['agresivo', 'predador', 'solitario'])
-
-function fishConflict(first: Fish, second: Fish) {
-  return first.incompatibleWith.includes(second.id) || second.incompatibleWith.includes(first.id) ||
-    (first.temperament === 'pacifico' && incompatibleTemperaments.has(second.temperament)) ||
-    (second.temperament === 'pacifico' && incompatibleTemperaments.has(first.temperament))
-}
 
 const INITIAL_STATE: ArmaTuPeceraStateExtended = {
   mode: null,
@@ -58,16 +52,44 @@ const INITIAL_STATE: ArmaTuPeceraStateExtended = {
   fishQuantities: {},
 }
 
-function normalizeDraft(draft: Partial<ArmaTuPeceraStateExtended>): ArmaTuPeceraStateExtended {
-  return {
+/** Recupera un borrador y descarta lo que ya no se ofrece o no tiene existencias. */
+function restoreDraft(draft: Partial<ArmaTuPeceraStateExtended>, peceras: Pecera[], peces: Fish[]) {
+  const state: ArmaTuPeceraStateExtended = {
     ...INITIAL_STATE,
     ...draft,
     accesoriosSeleccionados: draft.accesoriosSeleccionados ?? {},
-    fishQuantities: draft.fishQuantities ?? {},
+    fishQuantities: {},
   }
+  let adjusted = false
+
+  for (const [id, qty] of Object.entries(draft.fishQuantities ?? {})) {
+    const fish = peces.find(item => item.id === id)
+    const available = fish ? Math.min(qty, fishLimit(fish)) : 0
+    if (available > 0) state.fishQuantities[id] = available
+    if (available !== qty) adjusted = true
+  }
+
+  const id = state.selectedPeceraId
+  const available = !id || id === CUSTOM_PECERA_ID || PECERAS_PREDISENO.some(item => item.id === id) ||
+    peceras.some(item => item.id === id && item.stock !== 0)
+  if (!available) {
+    Object.assign(state, {
+      selectedPeceraId: null, selectedFiltroId: null, selectedIluminacionId: null, fishQuantities: {},
+    })
+    adjusted = true
+  }
+
+  return { state, adjusted }
 }
 
-export function ArmaTuPeceraBuilder() {
+const DRAFT_ADJUSTED = 'Quitamos de tu configuración lo que ya no está disponible.'
+
+interface ArmaTuPeceraBuilderProps {
+  peceras: Pecera[]
+  peces: Fish[]
+}
+
+export function ArmaTuPeceraBuilder({ peceras, peces }: ArmaTuPeceraBuilderProps) {
   const { addAquariumQuote } = useCart()
   const [state, setState] = useState<ArmaTuPeceraStateExtended>(INITIAL_STATE)
   const [hasDraft, setHasDraft] = useState(false)
@@ -80,26 +102,31 @@ export function ArmaTuPeceraBuilder() {
       const draft = JSON.parse(saved) as Partial<ArmaTuPeceraStateExtended>
       if (!draft || typeof draft !== 'object') return
 
-      setState(normalizeDraft(draft))
+      const restored = restoreDraft(draft, peceras, peces)
+      setState(restored.state)
       setHasDraft(true)
-      toast.success('Se cargó tu última configuración guardada.')
+      // El <Toaster> del layout se monta después de este efecto.
+      const timer = setTimeout(() => {
+        toast.success('Se cargó tu última configuración guardada.')
+        if (restored.adjusted) toast.warning(DRAFT_ADJUSTED)
+      }, 0)
+      return () => clearTimeout(timer)
     } catch {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
     }
+    // Solo al entrar: si el catálogo se refresca, no debe pisar lo que el cliente está armando.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const customDimensions = state.customDimensions ?? DEFAULT_CUSTOM_DIMENSIONS
   const customGlassType = state.customGlassType ?? DEFAULT_CUSTOM_GLASS_TYPE
-  const customAquarium = useMemo<Pecera>(() => ({
-    id: CUSTOM_PECERA_ID,
-    name: 'Pecera a la medida',
-    litros: calculateCustomLitros(customDimensions),
-    price: calculateCustomPrice(customDimensions, customGlassType),
-    dimensions: formatCustomDimensions(customDimensions),
-  }), [customDimensions, customGlassType])
+  const customAquarium = useMemo(
+    () => customPecera(customDimensions, customGlassType),
+    [customDimensions, customGlassType],
+  )
   const selectedPecera = state.selectedPeceraId === CUSTOM_PECERA_ID
     ? customAquarium
-    : PECERAS.find(p => p.id === state.selectedPeceraId) ?? null
+    : peceras.find(p => p.id === state.selectedPeceraId) ?? null
   const selectedFiltro = useMemo(
     () => FILTROS.find(f => f.id === state.selectedFiltroId) ?? null,
     [state.selectedFiltroId],
@@ -117,8 +144,8 @@ export function ArmaTuPeceraBuilder() {
     [state.accesoriosSeleccionados],
   )
   const availableFish = useMemo(
-    () => PECES.filter(f => f.waterType === state.waterType),
-    [state.waterType],
+    () => peces.filter(f => f.waterType === state.waterType),
+    [peces, state.waterType],
   )
 
   const incompatibleFishIds = useMemo(() => {
@@ -130,12 +157,12 @@ export function ArmaTuPeceraBuilder() {
     if (cartIds.size === 0) return new Set<string>()
 
     const blocked = new Set<string>()
-    PECES.forEach(fish => {
+    peces.forEach(fish => {
       if (cartIds.has(fish.id)) return
-      if (PECES.some((selected) => cartIds.has(selected.id) && fishConflict(fish, selected))) blocked.add(fish.id)
+      if (peces.some((selected) => cartIds.has(selected.id) && fishConflict(fish, selected))) blocked.add(fish.id)
     })
     return blocked
-  }, [state.fishQuantities])
+  }, [peces, state.fishQuantities])
 
   const totalPeces = useMemo(
     () => Object.values(state.fishQuantities).reduce((sum, qty) => sum + qty, 0),
@@ -159,18 +186,18 @@ export function ArmaTuPeceraBuilder() {
       sum += accesorio.price
     })
     Object.entries(state.fishQuantities).forEach(([fishId, qty]) => {
-      const fish = PECES.find(f => f.id === fishId)
+      const fish = peces.find(f => f.id === fishId)
       if (fish) sum += fish.price * qty
     })
     return sum
-  }, [accesoriosActivos, selectedFiltro, selectedIluminacion, selectedPecera, selectedPrediseno, state.fishQuantities, state.mode])
+  }, [accesoriosActivos, peces, selectedFiltro, selectedIluminacion, selectedPecera, selectedPrediseno, state.fishQuantities, state.mode])
 
   const fishItems = useMemo(
     () =>
       Object.entries(state.fishQuantities)
-        .map(([fishId, qty]) => ({ fish: PECES.find(f => f.id === fishId), qty }))
+        .map(([fishId, qty]) => ({ fish: peces.find(f => f.id === fishId), qty }))
         .filter((item): item is { fish: Fish; qty: number } => Boolean(item.fish)),
-    [state.fishQuantities],
+    [peces, state.fishQuantities],
   )
 
   const handleSaveDraft = useCallback(() => {
@@ -193,15 +220,17 @@ export function ArmaTuPeceraBuilder() {
       }
 
       const draft = JSON.parse(saved) as Partial<ArmaTuPeceraStateExtended>
-      setState(normalizeDraft(draft))
+      const restored = restoreDraft(draft, peceras, peces)
+      setState(restored.state)
       setHasDraft(true)
       toast.success('Configuración guardada cargada correctamente.')
+      if (restored.adjusted) toast.warning(DRAFT_ADJUSTED)
     } catch {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
       setHasDraft(false)
       toast.error('No se pudo cargar la configuración guardada.')
     }
-  }, [])
+  }, [peceras, peces])
 
   const handleClearDraft = useCallback(() => {
     localStorage.removeItem(DRAFT_STORAGE_KEY)
@@ -251,13 +280,13 @@ export function ArmaTuPeceraBuilder() {
 
   const handleFishQty = (fishId: string, delta: number) => {
     setState(prev => {
-      const fish = PECES.find(f => f.id === fishId)
+      const fish = peces.find(f => f.id === fishId)
       if (!fish) return prev
-      if (delta > 0 && PECES.some((selected) => (
+      if (delta > 0 && peces.some((selected) => (
         selected.id !== fishId && (prev.fishQuantities[selected.id] ?? 0) > 0 && fishConflict(fish, selected)
       ))) return prev
       const current = prev.fishQuantities[fishId] ?? 0
-      const next = Math.max(0, Math.min(fish.maxQuantity, current + delta))
+      const next = Math.max(0, Math.min(fishLimit(fish), current + delta))
       const quantities = { ...prev.fishQuantities }
       if (next === 0) delete quantities[fishId]
       else quantities[fishId] = next
@@ -319,31 +348,24 @@ export function ArmaTuPeceraBuilder() {
     })
   }
 
-  const aquarium = state.mode === 'prediseno' ? selectedPrediseno : selectedPecera
-  const waterType = state.waterType
-  const canAddQuote = Boolean(state.mode && waterType && aquarium && litrosBase > 0 && total > 0 && litrosUsados <= litrosBase &&
-    (state.mode === 'prediseno' ? selectedPrediseno?.waterType.includes(waterType) : selectedFiltro) &&
-    fishItems.every(({ fish, qty }, index) => (
-      Number.isInteger(qty) && qty > 0 && qty <= fish.maxQuantity && fish.waterType === waterType &&
-      fishItems.slice(index + 1).every(({ fish: other }) => !fishConflict(fish, other))
-    )))
+  const selection: AquariumSelection | null = state.mode && state.waterType && state.selectedPeceraId
+    ? {
+        mode: state.mode,
+        waterType: state.waterType,
+        peceraId: state.selectedPeceraId,
+        filtroId: state.selectedFiltroId,
+        iluminacionId: state.selectedIluminacionId,
+        accesorioIds: accesoriosActivos.map(accesorio => accesorio.id),
+        peces: state.fishQuantities,
+        ...(state.selectedPeceraId === CUSTOM_PECERA_ID && { customDimensions, customGlassType }),
+      }
+    : null
+  const budget = selection ? buildAquariumBudget(selection, { peceras, peces }) : null
 
   function handleAddToCart() {
-    if (!canAddQuote || !aquarium || !waterType) return
-    const parts = [
-      aquarium,
-      state.mode === 'personalizada' ? selectedFiltro : null,
-      selectedIluminacion,
-      ...accesoriosActivos,
-    ].flatMap((part) => part ? [{ name: part.name, quantity: 1, unitPrice: part.price }] : [])
-    addAquariumQuote({
-      id: crypto.randomUUID(),
-      name: aquarium.name,
-      dimensions: aquarium.dimensions,
-      liters: litrosBase,
-      waterType,
-      components: [...parts, ...fishItems.map(({ fish, qty }) => ({ name: fish.name, quantity: qty, unitPrice: fish.price }))],
-    })
+    if (!selection || !budget?.ok) return
+    const { name, dimensions, liters, waterType, components } = budget.budget
+    addAquariumQuote({ id: crypto.randomUUID(), name, dimensions, liters, waterType, components, selection })
     toast.success('Presupuesto de pecera añadido al carrito.')
   }
 
@@ -512,7 +534,7 @@ export function ArmaTuPeceraBuilder() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {PECERAS.map(pecera => (
+                  {peceras.map(pecera => (
                     <PeceraCard
                       key={pecera.id}
                       pecera={pecera}
@@ -690,6 +712,7 @@ export function ArmaTuPeceraBuilder() {
             <ResumenSidebar
               state={state}
               selectedAquarium={selectedPrediseno ?? selectedPecera}
+              fishItems={fishItems}
               total={total}
               litrosUsados={litrosUsados}
               totalPeces={totalPeces}
@@ -705,7 +728,8 @@ export function ArmaTuPeceraBuilder() {
               onClearDraft={handleClearDraft}
               onPrint={handlePrint}
               onAddToCart={handleAddToCart}
-              canAddToCart={canAddQuote}
+              canAddToCart={budget?.ok ?? false}
+              cartProblem={budget && !budget.ok ? budget.message : null}
               hasDraft={hasDraft}
             />
           </div>
@@ -805,11 +829,14 @@ function PredisenoCard({ pecera, selected, onClick }: { pecera: PeceraPrediseno;
 }
 
 function PeceraCard({ pecera, selected, onClick }: { pecera: Pecera; selected: boolean; onClick: () => void }) {
+  const agotada = pecera.stock === 0
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-lg border p-3 text-left transition-colors ${
+      disabled={agotada}
+      className={`rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         selected ? 'border-teal bg-secondary ring-1 ring-teal' : 'border-border bg-background hover:border-teal hover:bg-secondary'
       }`}
     >
@@ -825,6 +852,7 @@ function PeceraCard({ pecera, selected, onClick }: { pecera: Pecera; selected: b
         </div>
       </div>
       <span className="mb-1 inline-block rounded-sm bg-accent/20 px-1.5 py-0.5 font-mono text-xs text-teal">{pecera.litros}L</span>
+      {agotada && <span className="mb-1 ml-1 inline-block rounded-sm bg-destructive/20 px-1.5 py-0.5 text-xs text-destructive">Agotada</span>}
       <div className="mb-0.5 text-sm font-medium text-foreground">{pecera.name}</div>
       <div className="mt-0.5 text-xs text-muted-foreground">{pecera.dimensions}</div>
       <div className="mt-2 font-mono text-sm font-medium text-primary">{formatColones(pecera.price)}</div>
@@ -963,7 +991,9 @@ function FishCard({
   onRemove: () => void
 }) {
   const badge = TEMPERAMENT_BADGE[fish.temperament]
-  const isBlocked = isIncompatible && qty === 0
+  const limit = fishLimit(fish)
+  const agotado = fish.stock === 0
+  const isBlocked = (isIncompatible || agotado) && qty === 0
 
   return (
     <div className={`rounded-lg border p-3 transition-colors ${
@@ -996,7 +1026,7 @@ function FishCard({
       </div>
       <p className="mb-2.5 line-clamp-2 text-xs text-muted-foreground">{fish.description}</p>
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">Máx. {fish.maxQuantity}</span>
+        <span className="text-xs text-muted-foreground">{agotado ? 'Agotado' : `Máx. ${limit}`}</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -1010,7 +1040,7 @@ function FishCard({
           <button
             type="button"
             onClick={onAdd}
-            disabled={qty >= fish.maxQuantity}
+            disabled={qty >= limit}
             className="flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="h-3 w-3" />

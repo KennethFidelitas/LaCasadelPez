@@ -1,3 +1,4 @@
+import { ConfiguracionCliente } from '@/components/ordenes-produccion/configuracion-cliente'
 import { formatPrice, formatDate, formatOrderNumber } from '@/lib/format'
 import { STATUS_LABELS, PAYMENT_LABELS } from '@/lib/ordenes-produccion/schemas'
 import type { ProductionOrder } from '@/lib/types'
@@ -82,6 +83,8 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
             />
           </div>
         </section>
+
+        <ConfiguracionCliente config={orden.config} />
 
         {/* ── Estado ───────────────────────────────────────── */}
         <section className="mb-6">

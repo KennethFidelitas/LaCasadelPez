@@ -1,15 +1,16 @@
 'use client'
 
 import { X, Printer, ShoppingCart, Trash2, Bookmark, Droplets, Fish } from 'lucide-react'
-import { ACCESORIOS_OPCIONALES, FILTROS, ILUMINACIONES, PECERAS_PREDISENO, PECES, formatColones } from './data'
+import { ACCESORIOS_OPCIONALES, FILTROS, ILUMINACIONES, PECERAS_PREDISENO, formatColones } from './data'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/overlays/dialog'
-import type { ArmaTuPeceraStateExtended, Pecera } from './types'
+import type { ArmaTuPeceraStateExtended, Fish as FishItem, Pecera } from './types'
 
 const volumeFormat = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 1 })
 
 interface ResumenSidebarProps {
   state: ArmaTuPeceraStateExtended
   selectedAquarium: Pecera | null
+  fishItems: { fish: FishItem; qty: number }[]
   total: number
   litrosUsados: number
   totalPeces: number
@@ -26,12 +27,14 @@ interface ResumenSidebarProps {
   onPrint: () => void
   onAddToCart: () => void
   canAddToCart: boolean
+  cartProblem: string | null
   hasDraft: boolean
 }
 
 export function ResumenSidebar({
   state,
   selectedAquarium,
+  fishItems,
   total,
   litrosUsados,
   totalPeces,
@@ -48,6 +51,7 @@ export function ResumenSidebar({
   onPrint,
   onAddToCart,
   canAddToCart,
+  cartProblem,
   hasDraft,
 }: ResumenSidebarProps) {
   const selectedPrediseno = PECERAS_PREDISENO.find(p => p.id === state.selectedPeceraId) ?? null
@@ -57,10 +61,6 @@ export function ResumenSidebar({
   const tankVolume = selectedAquarium
     ? `${volumeFormat.format(selectedAquarium.litros)} L / ${volumeFormat.format(selectedAquarium.litros / 3.785411784)} gal`
     : '—'
-  const fishInCart = Object.entries(state.fishQuantities)
-    .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({ fish: PECES.find(f => f.id === id)!, qty }))
-    .filter(item => item.fish != null)
 
   const hasItems = total > 0
   const mitadInicial = Math.round(total * 0.5)
@@ -140,7 +140,7 @@ export function ResumenSidebar({
           ))}
 
           {/* Peces */}
-          {fishInCart.map(({ fish, qty }) => (
+          {fishItems.map(({ fish, qty }) => (
             <SidebarItem
               key={fish.id}
               label={`${fish.name} ×${qty}`}
@@ -187,7 +187,7 @@ export function ResumenSidebar({
             <ShoppingCart className="h-4 w-4" />
             Añadir al carrito
           </button>
-          {!canAddToCart && <p className="text-xs text-muted-foreground">Completa una configuración válida para añadirla al carrito.</p>}
+          {!canAddToCart && <p className="text-xs text-muted-foreground">{cartProblem ?? 'Completa una configuración válida para añadirla al carrito.'}</p>}
 
           <DialogTrigger asChild>
             <button
@@ -327,8 +327,8 @@ export function ResumenSidebar({
                 <span className="font-mono">{formatColones(accesorio.price)}</span>
               </li>
             ))}
-            {fishInCart.length > 0 ? (
-              fishInCart.map(({ fish, qty }) => (
+            {fishItems.length > 0 ? (
+              fishItems.map(({ fish, qty }) => (
                 <li key={fish.id} className="flex justify-between rounded-md bg-secondary/60 p-3">
                   <span>{fish.name} ×{qty}</span>
                   <span className="font-mono">{formatColones(fish.price * qty)}</span>

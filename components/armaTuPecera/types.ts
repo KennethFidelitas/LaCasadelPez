@@ -6,8 +6,11 @@ export interface Pecera {
   litros: number
   dimensions: string
   price: number
+  stock?: number          // solo en las que vienen de Inventario
   image?: string
 }
+
+export type PeceraRules = Omit<Pecera, 'price' | 'stock'> & { sku: string }
 
 export interface Filtro {
   id: string
@@ -28,10 +31,13 @@ export interface Fish {
   temperament: FishTemperament
   maxQuantity: number
   price: number
+  stock: number
   description: string
   incompatibleWith: string[]
   image?: string
 }
+
+export type FishRules = Omit<Fish, 'price' | 'stock' | 'description'> & { sku: string }
 
 export interface ArmaTuPeceraState {
   waterType: WaterType | null

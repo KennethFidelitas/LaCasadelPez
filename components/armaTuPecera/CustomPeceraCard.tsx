@@ -1,78 +1,10 @@
 'use client'
 
 import { Settings } from 'lucide-react'
+import { MAX_CUSTOM_SIDE_CM } from '@/lib/aquarium-quote'
 import { formatColones } from './data'
+import { CUSTOM_GLASS_OPTIONS, DEFAULT_CUSTOM_DIMENSIONS, formatCustomDimensions, getCustomGlassOption } from './rules'
 import type { CustomGlassType, CustomPeceraDimensions } from './types'
-
-export const CUSTOM_PECERA_ID = 'custom'
-export const DEFAULT_CUSTOM_DIMENSIONS: CustomPeceraDimensions = { largo: 60, ancho: 35, alto: 35 }
-export const DEFAULT_CUSTOM_GLASS_TYPE: CustomGlassType = 'claro-6mm'
-
-const CUSTOM_MIN_PRICE = 45000
-const CUSTOM_ASSEMBLY_BASE = 18000
-
-export const CUSTOM_GLASS_OPTIONS: Array<{
-  id: CustomGlassType
-  label: string
-  description: string
-  pricePerSquareMeter: number
-}> = [
-  {
-    id: 'claro-6mm',
-    label: 'Vidrio claro 6 mm',
-    description: 'Para peceras pequeñas y medianas.',
-    pricePerSquareMeter: 38000,
-  },
-  {
-    id: 'claro-8mm',
-    label: 'Vidrio claro 8 mm',
-    description: 'Mayor rigidez para volumen medio.',
-    pricePerSquareMeter: 52000,
-  },
-  {
-    id: 'templado-10mm',
-    label: 'Vidrio templado 10 mm',
-    description: 'Recomendado para peceras grandes.',
-    pricePerSquareMeter: 76000,
-  },
-  {
-    id: 'templado-12mm',
-    label: 'Vidrio templado 12 mm',
-    description: 'Para proyectos de alto volumen.',
-    pricePerSquareMeter: 98000,
-  },
-]
-
-export function calculateCustomLitros(dimensions: CustomPeceraDimensions | null): number {
-  if (!dimensions) return 0
-  const { largo, ancho, alto } = dimensions
-  if (largo <= 0 || ancho <= 0 || alto <= 0) return 0
-  return Math.round((largo * ancho * alto) / 1000)
-}
-
-export function calculateCustomGlassArea(dimensions: CustomPeceraDimensions | null): number {
-  if (!dimensions) return 0
-  const { largo, ancho, alto } = dimensions
-  if (largo <= 0 || ancho <= 0 || alto <= 0) return 0
-  const squareCentimeters = (largo * alto * 2) + (ancho * alto * 2) + (largo * ancho)
-  return squareCentimeters / 10000
-}
-
-export function getCustomGlassOption(glassType: CustomGlassType | null) {
-  return CUSTOM_GLASS_OPTIONS.find(option => option.id === glassType) ?? CUSTOM_GLASS_OPTIONS[0]
-}
-
-export function calculateCustomPrice(dimensions: CustomPeceraDimensions | null, glassType: CustomGlassType | null): number {
-  const area = calculateCustomGlassArea(dimensions)
-  if (area <= 0) return 0
-  const glass = getCustomGlassOption(glassType)
-  return Math.max(CUSTOM_MIN_PRICE, Math.round(area * glass.pricePerSquareMeter + CUSTOM_ASSEMBLY_BASE))
-}
-
-export function formatCustomDimensions(dimensions: CustomPeceraDimensions | null): string {
-  if (!dimensions) return 'Dimensiones pendientes'
-  return `${dimensions.largo} x ${dimensions.ancho} x ${dimensions.alto} cm`
-}
 
 interface CustomPeceraCardProps {
   selected: boolean
@@ -157,6 +89,7 @@ function DimensionInput({ label, value, onChange }: { label: string; value: numb
       <input
         type="number"
         min={1}
+        max={MAX_CUSTOM_SIDE_CM}
         value={value || ''}
         onChange={event => onChange(Number(event.target.value))}
         className="h-9 rounded-md border border-border bg-background px-2 font-mono text-sm text-foreground outline-none transition-colors focus:border-teal"
