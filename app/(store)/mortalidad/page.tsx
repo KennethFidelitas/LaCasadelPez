@@ -50,7 +50,7 @@ export default function MortalidadPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const since = subDays(new Date(), rangeMap[range]).toISOString()
+    const since = subDays(new Date(), rangeMap[range]).toLocaleDateString('sv-SE', { timeZone: 'America/Costa_Rica' }) + 'T00:00:00Z'
 
     const { data, error } = await supabase
       .from('animal_mortality')
@@ -298,7 +298,7 @@ export default function MortalidadPage() {
                     {[...records].reverse().slice(0, 10).map(r => (
                       <tr key={r.id} className="border-b last:border-0 hover:bg-slate-50">
                         <td className="px-4 py-3 text-slate-500">
-                          {new Date(r.recorded_at).toLocaleDateString('es-CR')}
+                          {new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' })}
                         </td>
                         <td className="px-4 py-3 font-medium">{r.animal_name}</td>
                         <td className="px-4 py-3 text-center">

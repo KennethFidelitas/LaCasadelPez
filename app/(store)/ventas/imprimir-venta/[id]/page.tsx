@@ -49,6 +49,7 @@ export default function ImprimirVentaPage() {
   const transactionId = params.id as string
 
   const [transaction, setTransaction] = useState<PosTransaction | null>(null)
+  const [phone, setPhone] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -78,7 +79,8 @@ export default function ImprimirVentaPage() {
           return
         }
 
-        console.log("✅ Transacción cargada:", data)
+        const { data: settings } = await supabase.from("store_settings").select("mapas").eq("id", "singleton").maybeSingle()
+        if (typeof settings?.mapas?.telefono === "string") setPhone(settings.mapas.telefono.trim())
         setTransaction(data as PosTransaction)
       } catch (err) {
         console.error("🔴 Error inesperado:", err)
@@ -96,7 +98,8 @@ export default function ImprimirVentaPage() {
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr)
 
-    return date.toLocaleDateString("es-ES", {
+    return date.toLocaleDateString("es-CR", {
+      timeZone: "America/Costa_Rica",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -204,7 +207,7 @@ export default function ImprimirVentaPage() {
           <h1 className="text-2xl font-bold">LA CASA DEL PEZ</h1>
           <p className="text-sm text-slate-600">Tienda de Acuariofilia</p>
           <p className="mt-2 text-xs text-slate-500">
-            Teléfono: +506 XXXX-XXXX | admin@lacasadelpez.com
+            {phone && <>Teléfono: {phone} | </>}lacasadelpez.com
           </p>
         </div>
 
@@ -371,7 +374,7 @@ export default function ImprimirVentaPage() {
           <p className="mt-2 text-xs text-slate-400">
             Estado:{" "}
             <span className="font-semibold capitalize">
-              {transaction.status}
+              {{ completed: "Completada", pending: "Pendiente", cancelled: "Cancelada", canceled: "Cancelada", voided: "Anulada", refunded: "Reembolsada" }[transaction.status.toLowerCase()] ?? "Sin clasificar"}
             </span>
           </p>
         </div>

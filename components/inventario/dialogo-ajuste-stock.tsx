@@ -69,7 +69,7 @@ export function DialogoAjusteStock({ item, onAjusteRealizado, trigger }: Dialogo
   const [open, setOpen] = useState(false)
   const [tipo, setTipo] = useState<TipoAjuste>('entrada')
 
-  const today = new Date().toLocaleDateString('en-CA')
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Costa_Rica' })
 
   const entradaDefaults: EntradaItemValues = {
     quantity: '' as unknown as number,
