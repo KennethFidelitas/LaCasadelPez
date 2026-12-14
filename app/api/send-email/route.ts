@@ -2,7 +2,7 @@
 // Endpoint general — delega al SDK de Resend via lib/email/sender.ts
 
 import { NextResponse } from 'next/server'
-import { Resend } from 'resend'
+import { deliver } from '@/lib/email/transport'
 import { timingSafeEqual } from 'node:crypto'
 import { isStaffRole } from '@/lib/auth/session'
 import { createClient } from '@/lib/supabase/server'
@@ -98,19 +98,9 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: 'Faltan datos: to, subject, body.' }, { status: 400 })
         }
 
-        const apiKey = process.env.RESEND_API_KEY
-        if (!apiKey) {
-          return NextResponse.json({ error: 'El proveedor de correo no está configurado.' }, { status: 503 })
-        }
-
-        const resend = new Resend(apiKey)
-        const from = process.env.EMAIL_FROM ?? 'La Casa del Pez <notificaciones@lacasadelpez.com>'
-
-        const { error } = await resend.emails.send({ from, to, subject, text: emailBody })
-
-        if (error) {
-          console.error('[Email generic] Resend SDK error:', error)
-          return NextResponse.json({ error: error.message }, { status: 502 })
+        const result = await deliver({ to, subject, text: emailBody })
+        if (!result.ok) {
+          return NextResponse.json({ error: result.error }, { status: result.reason === 'provider_not_configured' ? 503 : 502 })
         }
 
         return NextResponse.json({ ok: true, message: 'Correo enviado correctamente.' })
