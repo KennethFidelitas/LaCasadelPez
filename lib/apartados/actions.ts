@@ -20,7 +20,7 @@ import type {
 
 // ─── Crear apartado ───────────────────────────────────────────────────────────
 
-export async function crearApartado(input: CreateApartadoInput): Promise<Apartado> {
+export async function crearApartado(input: CreateApartadoInput): Promise<Apartado | { error: string }> {
   const parsed = z.object({
     customer_name: z.string().trim().max(200).regex(/^[\p{L}\p{M} .’'-]+$/u, 'Ingresá un nombre de cliente válido.').refine((name) => /\p{L}/u.test(name), 'Ingresá el nombre del cliente.'),
     customer_phone: phoneSchema.refine(Boolean, 'Ingresá el teléfono del cliente.'),
@@ -32,12 +32,12 @@ export async function crearApartado(input: CreateApartadoInput): Promise<Apartad
 
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
-    throw new Error(issue.path[0] === 'expires_days'
+    return { error: issue.path[0] === 'expires_days'
       ? `La vigencia debe ser de 1 a ${MAX_APARTADO_DAYS} días enteros.`
-      : issue.message)
+      : issue.message }
   }
   const values = parsed.data
-  if (values.deposit_amount > values.total_price) throw new Error('El anticipo no puede superar el total.')
+  if (values.deposit_amount > values.total_price) return { error: 'El anticipo no puede superar el total.' }
 
   const { user } = await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
@@ -70,7 +70,8 @@ export async function crearApartado(input: CreateApartadoInput): Promise<Apartad
   // El trigger reserve_inventory_for_apartado (AFTER INSERT, con bloqueo de fila)
   // descuenta el inventario de forma atómica y lanza una excepción si no hay
   // stock suficiente, que Supabase devuelve acá como `error`.
-  if (error) throw new Error(error.message)
+  if (error) return { error: /stock|inventario/i.test(error.message)
+    ? 'No hay inventario suficiente para el apartado.' : 'No se pudo guardar el apartado.' }
 
   revalidatePath('/admin')
   return data as Apartado

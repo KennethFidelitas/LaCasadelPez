@@ -108,7 +108,7 @@ export async function getSalesDashboardData(): Promise<{
     await Promise.all([
       supabase
         .from('orders')
-        .select('id, order_number, user_id, total, status, payment_status, source, created_at, notes, profile:profiles(email, first_name, last_name)')
+        .select('id, order_number, user_id, customer_email, total, status, payment_status, source, created_at, notes, profile:profiles(email, first_name, last_name)')
         .order('created_at', { ascending: false })
         .limit(50),
       supabase
@@ -204,7 +204,7 @@ export async function getSalesDashboardData(): Promise<{
           : channel === 'Telefono'
             ? 'Pedido telefónico'
             : 'Cliente tienda en linea'),
-      customerEmail: profile?.email ?? null,
+      customerEmail: profile?.email?.trim() || order.customer_email?.trim() || null,
       channel,
       total: Number(order.total ?? 0),
       status: mapOrderStatus(order.status),

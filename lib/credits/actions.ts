@@ -1,5 +1,7 @@
 'use server'
 
+import { activeBorrowers } from '@/lib/customers/credit-access'
+
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -117,7 +119,7 @@ export async function getCreditManagementData(): Promise<CreditManagementData> {
     }
   }
 
-  const customers: CreditCustomerOption[] = profiles.map((profile) => ({
+  const customers: CreditCustomerOption[] = (await activeBorrowers(profiles)).map((profile) => ({
     id: profile.id,
     label: profileLabel(profile),
     email: profile.email,
@@ -160,6 +162,13 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
 
     const payload = parsed.data
     const supabase = createAdminClient()
+
+    const { data: borrower, error: borrowerError } = await supabase.from('profiles')
+      .select('id,email').eq('id', payload.customerId).eq('role', 'customer').maybeSingle()
+    if (borrowerError || !borrower) return { ok: false, message: 'No se pudo verificar el cliente.' }
+    if (!(await activeBorrowers([borrower])).length) {
+      return { ok: false, message: 'El cliente está suspendido.' }
+    }
 
     let currentCredit: { amount: number | string; balance: number | string; expires_at: string | null } | null = null
     if (payload.id) {
