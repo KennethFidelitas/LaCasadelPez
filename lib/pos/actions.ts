@@ -1,5 +1,7 @@
 'use server'
 
+import { readPosSettings } from './settings-store'
+import { posTotals } from './settings'
 import { activeBorrowers } from '@/lib/customers/credit-access'
 
 import { revalidatePath } from 'next/cache'
@@ -19,7 +21,8 @@ const posSaleItemSchema = z.object({
 
 const posSaleSchema = z.object({
   items: z.array(posSaleItemSchema).min(1),
-  discount: z.number().finite().nonnegative('El descuento no puede ser negativo.'),
+  expectedTotal: z.number().finite().nonnegative(),
+  discount: z.number().finite().multipleOf(0.01).nonnegative('El descuento no puede ser negativo.'),
   paymentMethod: z.enum(['Efectivo', 'Tarjeta', 'Credito', 'Crédito', 'Mixto']),
   cashReceived: z.number().finite().nonnegative('El efectivo no puede ser negativo.'),
   cardAmount: z.number().finite().nonnegative('El monto de tarjeta no puede ser negativo.'),
@@ -102,7 +105,7 @@ async function requirePosStaff(supabase: PosSupabaseClient) {
     throw new Error('Tu usuario no tiene permisos para administrar pedidos.')
   }
 
-  return user
+  return { id: user.id, role: profile.role }
 }
 
 async function findOpenSession(supabase: PosSupabaseClient, processedBy: string) {
@@ -152,12 +155,16 @@ export async function getPosCreditCustomers() {
 }
 
 export async function setPosCashSession(input: unknown) {
-  const payload = z.discriminatedUnion('action', [
+  const parsed = z.discriminatedUnion('action', [
     z.object({ action: z.literal('open'), amount: z.number().finite().nonnegative() }),
     z.object({ action: z.literal('close'), amount: z.number().finite().nonnegative(), notes: z.string().trim().max(1000) }),
-  ]).parse(input)
+  ]).safeParse(input)
+  if (!parsed.success) return { error: 'Ingresá un monto no negativo y una nota de hasta 1000 caracteres.' }
+  const payload = parsed.data
   const supabase = await createClient()
   const user = await requirePosStaff(supabase)
+  const { settings } = await readPosSettings()
+  if (user.role !== 'admin' && !settings.employeeCash) return { error: 'Solo administración puede abrir o cerrar caja.' }
   const session = await findOpenSession(supabase, user.id)
 
   if (payload.action === 'open') {
@@ -231,8 +238,16 @@ export async function createPosSale(input: unknown) {
   const subtotal = Math.round(payload.items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100
   const discount = payload.discount
   if (discount > subtotal) return { error: 'El descuento no puede superar el subtotal.' }
-  const total = Math.round((subtotal - discount) * 100) / 100
+  const { settings } = await readPosSettings()
   const method = PAYMENT_METHOD_MAP[payload.paymentMethod]
+  if (!settings.methods.includes(method)) return { error: 'Esta forma de pago está deshabilitada.' }
+  if (user.role !== 'admin') {
+    if (discount && !settings.employeeDiscount) return { error: 'No tenés permiso para aplicar descuentos.' }
+    if (method === 'credito' && !settings.employeeCredit) return { error: 'No tenés permiso para otorgar créditos.' }
+  }
+  const { tax, total, limit } = posTotals(subtotal, discount, settings)
+  if (discount > limit) return { error: 'El descuento supera el máximo permitido.' }
+  if (payload.expectedTotal !== total) return { error: 'Cambió el total. Recargá la página y revisá la venta.' }
   // En una venta a crédito, el efectivo es el adelanto que el cliente paga hoy
   // y el crédito es el resto: se calcula aquí, no se confía en el monto del cliente.
   const cash = method === 'efectivo' || method === 'mixto' || method === 'credito' ? payload.cashReceived : 0
@@ -316,7 +331,7 @@ export async function createPosSale(input: unknown) {
       payment_status: creditCustomer ? 'pendiente' : 'pagado',
       subtotal,
       discount,
-      tax: 0,
+      tax,
       shipping_cost: 0,
       credits_applied: 0,
       total,
@@ -384,7 +399,7 @@ export async function createPosSale(input: unknown) {
       customer_name: creditCustomer?.label ?? 'Cliente de mostrador',
       subtotal,
       discount,
-      tax: 0,
+      tax,
       credits_applied: 0,
       total,
       payment_method: method,

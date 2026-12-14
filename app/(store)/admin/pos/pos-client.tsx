@@ -1,6 +1,9 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
+import { loadPosSettings } from '@/lib/pos/settings-actions'
+import { posTotals, type PosSettings } from '@/lib/pos/settings'
 import { createClient } from '@/lib/supabase/client'
 import {
   ShoppingCart, Search, Plus, Minus, Trash2,
@@ -20,12 +23,12 @@ type CartEntry = ProductItem & { quantity: number }
 
 type SaleStatus = 'idle' | 'processing' | 'done' | 'error'
 
-export default function POSPage() {
+export default function POSPage({ settings }: { settings: PosSettings }) {
   const [search, setSearch] = useState('')
   const [catalog, setCatalog] = useState<ProductItem[]>([])
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [cart, setCart] = useState<CartEntry[]>([])
-  const [paymentMethod, setPaymentMethod] = useState<'efectivo' | 'tarjeta' | 'credito' | 'mixto'>('efectivo')
+  const [paymentMethod, setPaymentMethod] = useState<PosSettings['methods'][number]>(settings.methods.find(m => m !== 'credito') ?? 'credito')
   const [cashReceived, setCashReceived] = useState('')
   const [saleStatus, setSaleStatus] = useState<SaleStatus>('idle')
   const [errorMsg, setErrorMsg] = useState('')
@@ -120,15 +123,13 @@ export default function POSPage() {
 
   // ── Totales ──────────────────────────────────────────────────
   const subtotal = cart.reduce((s, e) => s + e.price * e.quantity, 0)
-  const IVA_RATE = 0.13
-  const tax = subtotal * IVA_RATE
-  const total = subtotal + tax
+  const { tax, total } = posTotals(subtotal, 0, settings)
   const cashNum = parseFloat(cashReceived) || 0
   const change = cashNum - total
 
   // ── Confirmar venta (RF-VEN-004 + RF-INV-012) ───────────────
   const handleSale = async () => {
-    if (cart.length === 0) return
+    if (cart.length === 0 || paymentMethod === 'credito') return
     if (paymentMethod === 'efectivo' && cashNum < total) {
       setErrorMsg('El efectivo recibido es menor al total.')
       return
@@ -137,6 +138,13 @@ export default function POSPage() {
     setSaleStatus('processing')
     setErrorMsg('')
 
+    const config = await loadPosSettings().catch(() => null)
+    if (!config || !config.settings.methods.includes(paymentMethod) ||
+      (config.configured ? config.settings.taxRate : 13) !== settings.taxRate) {
+      setErrorMsg('Revisá la configuración de caja y recargá la página antes de vender.')
+      setSaleStatus('error')
+      return
+    }
     const { data: { user } } = await supabase.auth.getUser()
 
     // Obtener sesión POS abierta
@@ -144,6 +152,7 @@ export default function POSPage() {
       .from('pos_sessions')
       .select('id')
       .eq('status', 'open')
+      .eq('opened_by', user?.id)
       .order('opened_at', { ascending: false })
       .limit(1)
       .single()
@@ -350,7 +359,7 @@ export default function POSPage() {
                   <span>Subtotal</span><span>{formatPrice(subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>IVA (13%)</span><span>{formatPrice(tax)}</span>
+                  <span>IVA ({settings.taxRate}%)</span><span>{formatPrice(tax)}</span>
                 </div>
                 <div className="flex justify-between font-bold text-base text-slate-800 pt-1 border-t">
                   <span>Total</span><span>{formatPrice(total)}</span>
@@ -361,7 +370,11 @@ export default function POSPage() {
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1.5">Método de pago</p>
                 <div className="grid grid-cols-2 gap-1">
-                  {(['efectivo', 'tarjeta', 'credito', 'mixto'] as const).map(m => (
+                  {settings.methods.map(m => m === 'credito' ? (
+                    <Link key={m} href="/dashboard?modulo=pos" className="rounded-md border p-2 text-center text-xs">
+                      Crédito con cliente en POS principal
+                    </Link>
+                  ) : (
                     <button
                       key={m}
                       onClick={() => setPaymentMethod(m)}
@@ -419,7 +432,7 @@ export default function POSPage() {
               {/* Botón confirmar */}
               <button
                 onClick={handleSale}
-                disabled={saleStatus === 'processing' || (paymentMethod === 'efectivo' && cashNum < total && cashReceived !== '')}
+                disabled={paymentMethod === 'credito' || saleStatus === 'processing' || (paymentMethod === 'efectivo' && cashNum < total && cashReceived !== '')}
                 className="w-full rounded-lg bg-[#006f95] py-3 text-sm font-bold text-white hover:bg-[#005f80] disabled:opacity-50 transition-colors"
               >
                 {saleStatus === 'processing' ? 'Procesando…' : `Confirmar venta · ${formatPrice(total)}`}

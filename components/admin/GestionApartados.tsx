@@ -343,7 +343,7 @@ function RegistrarPagoDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) { setAmount(''); setNotes(''); setError(null); setSuccess(false) } }}>
+    <Dialog open={open} onOpenChange={o => { setOpen(o); setError(null); if (!o) { setAmount(''); setNotes(''); setSuccess(false) } }}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <DollarSign className="h-3.5 w-3.5" />
@@ -490,7 +490,7 @@ function CancelarApartadoDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) { setReason(''); setError(null); setSuccess(false) } }}>
+    <Dialog open={open} onOpenChange={o => { setOpen(o); setError(null); if (!o) { setReason(''); setSuccess(false) } }}>
       <DialogTrigger asChild>
         <Button size="sm" variant="destructive">Cancelar</Button>
       </DialogTrigger>

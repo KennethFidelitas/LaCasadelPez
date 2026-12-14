@@ -5,8 +5,8 @@ const {readFileSync} = require('node:fs')
 const path = require('node:path')
 
 function load(file, mocks = {}) {
-  const src = readFileSync(path.join(__dirname, '..', file + '.ts'), 'utf8')
-  const code = ts.transpileModule(src, {compilerOptions:{module: ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022}}).outputText
+  const src = readFileSync(path.join(__dirname, '..', file + (file.startsWith('components/') ? '.tsx' : '.ts')), 'utf8')
+  const code = ts.transpileModule(src, {compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module: ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022}}).outputText
   const module = {exports:{}}
   const resolve = name => {
     if (name in mocks) return mocks[name]
@@ -39,12 +39,13 @@ const db = {
   }
 }
 const mocks = {
+  './settings-store':{readPosSettings:async()=>({settings:load('lib/pos/settings').defaults})},
   '@/lib/supabase/server':{createClient:()=>db},
   '@/lib/supabase/admin':{createAdminClient:()=>db},
   '@/lib/auth/session':{requireStaffUser:async()=>({profile:{role:'admin'}})}
 }
 const sale = {items:[{id,name:'Test',sku:'a',price:500,quantity:1,stock:1,category:'Test'}],
-  paymentMethod:'Efectivo',cashReceived:10,cardAmount:0,creditAmount:0,discount:0}
+  paymentMethod:'Efectivo',expectedTotal:500,cashReceived:10,cardAmount:0,creditAmount:0,discount:0}
 
 test('POS y Créditos rechazan clientes suspendidos incluso con selección previa',async()=>{
   const pos = load('lib/pos/actions',mocks)
@@ -80,4 +81,69 @@ test('Resend usa el mismo remitente y la misma clave al reintentar sin duplicar'
   assert.ok((await sender.sendTemporaryPasswordEmail({to:'qa@example.org',firstName:'QA',temporaryPassword:'test'})).ok)
   assert.equal(calls[2].message.from,calls[0].message.from)
   assert.notEqual(calls[2].options.idempotencyKey,calls[0].options.idempotencyKey)
+})
+
+test('Configuración rechaza porcentajes y métodos inválidos y redondea después del descuento',()=>{
+  const {defaults,settingsSchema,posTotals} = load('lib/pos/settings')
+  assert.ok(settingsSchema.safeParse(defaults).success)
+  for (const patch of [{methods:[]},{methods:['credito','credito']},{terminal:' '},{taxRate:101},{maxDiscount:-1},{openingCash:-1}]) {
+    assert.equal(settingsSchema.safeParse({...defaults,...patch}).success,false)
+  }
+  assert.deepEqual(posTotals(100,10,{...defaults,taxRate:13,maxDiscount:10}),{total:101.7,tax:11.7,limit:10})
+})
+
+test('El servidor rechaza método desactivado, descuento excesivo y total obsoleto',async()=>{
+  const settings = {...load('lib/pos/settings').defaults,methods:['tarjeta'],maxDiscount:5,taxRate:13}
+  const pos = load('lib/pos/actions',{...mocks,'./settings-store':{readPosSettings:async()=>({settings})}})
+  assert.match((await pos.createPosSale(sale)).error,/deshabilitada/)
+  assert.match((await pos.createPosSale({...sale,paymentMethod:'Tarjeta',discount:26})).error,/máximo/)
+  assert.match((await pos.createPosSale({...sale,paymentMethod:'Tarjeta'})).error,/Cambió el total/)
+})
+
+test('El personal sin permisos no abre caja, aplica descuentos ni concede créditos',async()=>{
+  const employeeDb = {...db, from(table) {
+    const query = db.from(table)
+    query.single = () => ({data:{id,role:'employee'}})
+    return query
+  }}
+  const settings = {...load('lib/pos/settings').defaults,employeeCash:false,employeeCredit:false,employeeDiscount:false}
+  const store = {readPosSettings:async()=>({settings})}
+  const deps = {...mocks,'./settings-store':store,'@/lib/pos/settings-store':store,
+    '@/lib/supabase/server':{createClient:()=>employeeDb}}
+  const pos = load('lib/pos/actions',deps)
+  assert.match((await pos.setPosCashSession({action:'open',amount:100})).error,/administración/)
+  assert.match((await pos.createPosSale({...sale,discount:5})).error,/permiso/)
+  assert.match((await pos.createPosSale({...sale,paymentMethod:'Crédito'})).error,/permiso/)
+  const credits = load('lib/credits/actions',deps)
+  assert.match((await credits.saveCredit({customerId:id,amount:50})).message,/permiso/)
+})
+
+test('Se renderizan cuatro grupos editables con los valores guardados',()=>{
+  const {createElement} = require('react')
+  const {renderToStaticMarkup} = require('react-dom/server')
+  const {PosSettingsForm} = load('components/admin/pos-settings',{
+    '@/components/ui/actions/button':{Button:'button'}, '@/lib/pos/settings-actions':{}
+  })
+  const initial = {...load('lib/pos/settings').defaults,terminal:'Terminal 2',taxRate:9}
+  const html = renderToStaticMarkup(createElement(PosSettingsForm,{initial,onSaved(){}}))
+  assert.equal(html.match(/<fieldset/g).length,4)
+  assert.equal(html.match(/type="checkbox"/g).length,7)
+  assert.match(html,/Terminal 2/)
+  assert.match(html,/value="9"/)
+  assert.match(html,/Guardar configuración/)
+})
+
+test('El guardado valida antes de escribir y conserva la identidad del administrador',async()=>{
+  const writes = []
+  const deps = {...mocks,
+    '@/lib/auth/session':{requireAdminUser:async()=>({user:{id}})},
+    '@/lib/supabase/admin':{createAdminClient:()=>({from:()=>({upsert:async row=>{writes.push(row);return {}}})})}
+  }
+  const {savePosSettings} = load('lib/pos/settings-actions',deps)
+  const settings = load('lib/pos/settings').defaults
+  assert.equal((await savePosSettings({...settings,taxRate:150})).ok,false)
+  assert.equal(writes.length,0)
+  assert.ok((await savePosSettings(settings)).ok)
+  assert.equal(writes[0].updated_by,id)
+  assert.deepEqual(writes[0].settings,settings)
 })
