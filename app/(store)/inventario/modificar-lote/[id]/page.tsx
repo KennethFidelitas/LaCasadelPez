@@ -6,13 +6,20 @@ import { useParams } from "next/navigation"
 import { ArrowRight, X } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { DialogoAjusteStock } from "@/components/inventario/dialogo-ajuste-stock"
+import {
+  CampoTipoAguaAnimal,
+  CamposCompatibilidad,
+  TipoAguaProvider,
+} from "@/components/inventario/campos-convivencia-animal"
 import { useGestionImagenes } from "@/hooks/use-gestion-imagenes"
+import { animalAquariumDataFromForm, animalAquariumMeta, readAnimalAquariumData } from "@/lib/aquarium-data"
 
 export default function EditarAnimalPage() {
   const params = useParams()
   const animalId = params?.id as string
   const [animal, setAnimal] = useState<any>(null)
   const [inventario, setInventario] = useState<any>(null)
+  const [otrosAnimales, setOtrosAnimales] = useState<{ id: string; name: string; meta: unknown }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -38,6 +45,16 @@ export default function EditarAnimalPage() {
         .eq("animal_id", animalId)
         .single()
 
+      // Cargar los demás animales para marcar con cuáles no puede convivir
+      const { data: otrosData, error: otrosError } = await supabase
+        .from("animals")
+        .select("id, name, meta")
+        .neq("id", animalId)
+        .order("name")
+
+      if (otrosError) throw otrosError
+
+      setOtrosAnimales(otrosData ?? [])
       setAnimal(animalData)
       setInventario(inventarioData)
     } catch (err: any) {
@@ -73,6 +90,7 @@ export default function EditarAnimalPage() {
       animal={animal}
       inventario={inventario}
       animalId={animalId}
+      otrosAnimales={otrosAnimales}
       onInventarioActualizado={refrescarInventario}
     />
   )
@@ -86,14 +104,18 @@ function FormularioAnimal({
   animal,
   inventario,
   animalId,
+  otrosAnimales,
   onInventarioActualizado,
 }: {
   animal: any
   inventario: any
   animalId: string
+  otrosAnimales: { id: string; name: string; meta: unknown }[]
   onInventarioActualizado: () => void
 }) {
   const [saving, setSaving] = useState(false)
+  const convivencia = readAnimalAquariumData(animal.meta)
+  const convivenciaOtros = otrosAnimales.map(({ id, name, meta }) => ({ id, name, ...readAnimalAquariumData(meta) }))
   const {
     keptImages,
     newFiles,
@@ -158,9 +180,7 @@ function FormularioAnimal({
           max_size: Number(formData.get("tamanioMaximo")) || null,
           origin: formData.get("origen") || null,
           lifespan: formData.get("esperanzaVida") || null,
-          compatibility: (formData.get("compatibilidad") as string)
-            ? (formData.get("compatibilidad") as string).split(",").map((item) => item.trim())
-            : null,
+          meta: animalAquariumMeta(animalAquariumDataFromForm(formData), animal.meta),
           is_featured: formData.get("esFeatured") === "true",
         })
         .eq("id", animalId)
@@ -226,6 +246,7 @@ function FormularioAnimal({
           onSubmit={handleSubmit}
           className="rounded-xl border bg-white p-6 shadow-sm"
         >
+          <TipoAguaProvider inicial={convivencia.agua}>
           <div className="grid gap-6">
             {/* Información básica */}
             <div className="border-b pb-6">
@@ -384,17 +405,13 @@ function FormularioAnimal({
                   />
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-sm font-medium">
-                    Compatibilidad (separadas por coma)
-                  </label>
-                  <textarea
-                    name="compatibilidad"
-                    defaultValue={animal.compatibility?.join(", ") || ""}
-                    className="w-full rounded-md border px-3 py-2"
-                    rows={2}
-                  />
-                </div>
+                <CamposCompatibilidad
+                  animales={convivenciaOtros}
+                  inicial={convivencia}
+                  marcadoPor={convivenciaOtros
+                    .filter((otro) => otro.incompatibles.includes(animalId))
+                    .map((otro) => otro.name)}
+                />
               </div>
             </div>
 
@@ -403,9 +420,11 @@ function FormularioAnimal({
               <h3 className="mb-4 text-lg font-semibold">Parámetros del acuario</h3>
 
               <div className="grid gap-4">
+                <CampoTipoAguaAnimal />
+
                 <div>
                   <label className="mb-1 block text-sm font-medium">
-                    Tamaño mínimo (litros)
+                    Tamaño mínimo del acuario (litros)
                   </label>
                   <input
                     name="tamanioMinimo"
@@ -413,6 +432,9 @@ function FormularioAnimal({
                     defaultValue={animal.min_tank_size || ""}
                     className="w-full rounded-md border px-3 py-2"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    En Arma tu Pecera no se podrá elegir para peceras más pequeñas.
+                  </p>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
@@ -473,7 +495,7 @@ function FormularioAnimal({
 
                 <div>
                   <label className="mb-1 block text-sm font-medium">
-                    Tamaño máximo (cm)
+                    Tamaño máximo del animal (cm)
                   </label>
                   <input
                     name="tamanioMaximo"
@@ -482,6 +504,9 @@ function FormularioAnimal({
                     defaultValue={animal.max_size || ""}
                     className="w-full rounded-md border px-3 py-2"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Tamaño de adulto. Con él se calcula cuántos caben en una pecera.
+                  </p>
                 </div>
               </div>
             </div>
@@ -618,6 +643,7 @@ function FormularioAnimal({
               </button>
             </div>
           </div>
+          </TipoAguaProvider>
         </form>
       </div>
     </main>

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { Loader2, Send, Trash2 } from 'lucide-react'
+import { CUSTOM_PECERA_ID, CUSTOM_PRICE_NOTE } from '@/components/armaTuPecera/rules'
 import { Button } from '@/components/ui/actions/button'
 import { Input } from '@/components/ui/forms/input'
 import { Label } from '@/components/ui/forms/label'
@@ -22,6 +23,9 @@ export function AquariumQuoteCard({ quote, onSent }: AquariumQuoteCardProps) {
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const total = aquariumQuoteTotal(quote)
+  // Los presupuestos guardados antes podían ser de una pecera de catálogo o un
+  // kit; esos ahora se compran como artículos del carrito.
+  const canRequest = quote.selection?.peceraId === CUSTOM_PECERA_ID
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,17 +75,17 @@ export function AquariumQuoteCard({ quote, onSent }: AquariumQuoteCardProps) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 border-t pt-2 text-sm font-semibold">Total del presupuesto {formatPrice(total)}</p>
+      <p className="mt-3 border-t pt-2 text-sm font-semibold">{canRequest ? 'Total estimado' : 'Total del presupuesto'} {formatPrice(total)}</p>
       <p className="text-xs text-muted-foreground">
-        {quote.selection
-          ? 'No se paga aquí: la tienda confirma tu pecera y coordina el anticipo con vos.'
-          : 'Este presupuesto es de una versión anterior. Volvé a armar la pecera para enviarla a la tienda.'}
+        {canRequest
+          ? `No se paga aquí. ${CUSTOM_PRICE_NOTE} Después pagás el 50% y el resto al recibirla.`
+          : 'Este presupuesto es de una versión anterior. Quitalo y volvé a armar la pecera para comprarla.'}
       </p>
 
-      {quote.selection && !isOpen && (
+      {canRequest && !isOpen && (
         <Button className="mt-3 w-full" onClick={() => setIsOpen(true)}>Solicitar a la tienda</Button>
       )}
-      {quote.selection && isOpen && (
+      {canRequest && isOpen && (
         <form onSubmit={handleSubmit} className="mt-3 grid gap-3 border-t pt-3">
           <Field id={`${quote.id}-name`} label="Nombre completo">
             <Input id={`${quote.id}-name`} name="name" autoComplete="name" maxLength={200} required />

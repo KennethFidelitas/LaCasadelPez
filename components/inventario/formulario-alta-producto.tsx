@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm, Controller, FormProvider } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
@@ -14,6 +14,7 @@ import {
 } from '@/lib/inventario/schemas'
 import { crearProducto } from '@/lib/inventario/actions'
 
+import { CamposArmaPecera } from '@/components/inventario/campos-arma-pecera'
 import { Button } from '@/components/ui/actions/button'
 import { Input } from '@/components/ui/forms/input'
 import { Label } from '@/components/ui/forms/label'
@@ -43,12 +44,7 @@ export function FormularioAltaProducto({ categorias }: FormularioAltaProductoPro
   const router = useRouter()
   const [selectedImages, setSelectedImages] = useState<File[]>([])
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    formState: { errors, isSubmitting },
-  } = useForm<ProductoValues>({
+  const form = useForm<ProductoValues>({
     resolver: zodResolver(productoSchema),
     defaultValues: {
       name: '',
@@ -64,6 +60,7 @@ export function FormularioAltaProducto({ categorias }: FormularioAltaProductoPro
       supplier: '',
     },
   })
+  const { register, handleSubmit, control, formState: { errors, isSubmitting } } = form
 
   function handleImagesChange(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? [])
@@ -90,6 +87,7 @@ export function FormularioAltaProducto({ categorias }: FormularioAltaProductoPro
   }
 
   return (
+    <FormProvider {...form}>
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {/* Información básica */}
       <Card>
@@ -215,6 +213,8 @@ export function FormularioAltaProducto({ categorias }: FormularioAltaProductoPro
         </CardContent>
       </Card>
 
+      <CamposArmaPecera categorias={categorias} />
+
       {/* Inventario y logística */}
       <Card>
         <CardHeader>
@@ -326,5 +326,6 @@ export function FormularioAltaProducto({ categorias }: FormularioAltaProductoPro
         </Button>
       </div>
     </form>
+    </FormProvider>
   )
 }

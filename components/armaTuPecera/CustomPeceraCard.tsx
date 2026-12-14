@@ -3,7 +3,7 @@
 import { Settings } from 'lucide-react'
 import { MAX_CUSTOM_SIDE_CM } from '@/lib/aquarium-quote'
 import { formatColones } from './data'
-import { CUSTOM_GLASS_OPTIONS, DEFAULT_CUSTOM_DIMENSIONS, formatCustomDimensions, getCustomGlassOption } from './rules'
+import { CUSTOM_GLASS_OPTIONS, CUSTOM_PRICE_NOTE, DEFAULT_CUSTOM_DIMENSIONS, formatCustomDimensions, getCustomGlassOption } from './rules'
 import type { CustomGlassType, CustomPeceraDimensions } from './types'
 
 interface CustomPeceraCardProps {
@@ -50,7 +50,7 @@ export function CustomPeceraCard({
         <div className="mt-0.5 text-xs text-muted-foreground">{formatCustomDimensions(currentDimensions)}</div>
         <div className="mt-0.5 text-xs text-muted-foreground">{selectedGlass.label}</div>
         <div className="mt-2 font-mono text-sm font-medium text-primary">
-          {price > 0 ? formatColones(price) : 'Precio pendiente'}
+          {price > 0 ? `${formatColones(price)} estimado` : 'Precio pendiente'}
         </div>
       </button>
 
@@ -76,6 +76,7 @@ export function CustomPeceraCard({
             </select>
           </label>
           <p className="mt-2 text-xs text-muted-foreground">{selectedGlass.description}</p>
+          <p className="mt-2 text-xs text-foreground/80">{CUSTOM_PRICE_NOTE}</p>
         </div>
       )}
     </div>

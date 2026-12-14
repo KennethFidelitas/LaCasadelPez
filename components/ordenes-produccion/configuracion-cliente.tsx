@@ -19,6 +19,9 @@ export function ConfiguracionCliente({ config }: { config: unknown }) {
             <span className="tabular-nums">{formatPrice(item.quantity * item.unitPrice)}</span>
           </li>
         ))}
+        {detalle.selection.mode === 'personalizada' && !detalle.selection.filtroId && (
+          <li className="text-muted-foreground">Filtro: no seleccionado</li>
+        )}
       </ul>
       {detalle.customer_notes && (
         <p className="mt-3 whitespace-pre-wrap border-t border-border pt-3">

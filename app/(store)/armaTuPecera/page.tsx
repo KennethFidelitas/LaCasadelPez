@@ -22,5 +22,5 @@ export default async function ArmaTuPeceraPage() {
     )
   }
 
-  return <ArmaTuPeceraBuilder peceras={catalog.peceras} peces={catalog.peces} />
+  return <ArmaTuPeceraBuilder catalog={catalog} />
 }

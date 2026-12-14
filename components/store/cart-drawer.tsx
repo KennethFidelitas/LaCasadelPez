@@ -175,7 +175,7 @@ export function CartDrawer() {
                   <p className="font-semibold">¡La tienda recibió tu solicitud!</p>
                   <p className="mt-1">
                     Tu número es <span className="font-mono font-bold">#{sentQuoteNumber}</span>. Guardalo: te
-                    contactaremos para confirmar la pecera y coordinar el anticipo.
+                    contactaremos para acordar la pecera y el precio final.
                   </p>
                   <button onClick={() => setSentQuoteNumber(null)} className="mt-2 text-xs font-medium underline">Entendido</button>
                 </div>

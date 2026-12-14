@@ -1,16 +1,24 @@
 'use client'
 
 import { X, Printer, ShoppingCart, Trash2, Bookmark, Droplets, Fish } from 'lucide-react'
-import { ACCESORIOS_OPCIONALES, FILTROS, ILUMINACIONES, PECERAS_PREDISENO, formatColones } from './data'
+import { formatColones } from './data'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/overlays/dialog'
-import type { ArmaTuPeceraStateExtended, Fish as FishItem, Pecera } from './types'
+import { CUSTOM_PRICE_NOTE, type FishSelection } from './rules'
+import type { CatalogItem, Pecera, WaterType } from './types'
 
 const volumeFormat = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 1 })
 
 interface ResumenSidebarProps {
-  state: ArmaTuPeceraStateExtended
-  selectedAquarium: Pecera | null
-  fishItems: { fish: FishItem; qty: number }[]
+  waterType: WaterType | null
+  pecera: Pick<Pecera, 'name' | 'price' | 'litros'> | null
+  isKit: boolean
+  isCustom: boolean
+  filtro: CatalogItem | null
+  iluminacion: CatalogItem | null
+  accesorios: CatalogItem[]
+  fishItems: FishSelection[]
+  /** Hay peces y ningún filtro: se avisa, pero no impide continuar. */
+  faltaFiltro: boolean
   total: number
   litrosUsados: number
   totalPeces: number
@@ -32,9 +40,15 @@ interface ResumenSidebarProps {
 }
 
 export function ResumenSidebar({
-  state,
-  selectedAquarium,
+  waterType,
+  pecera: selectedAquarium,
+  isKit,
+  isCustom,
+  filtro: selectedFiltro,
+  iluminacion: selectedIluminacion,
+  accesorios: accesoriosActivos,
   fishItems,
+  faltaFiltro,
   total,
   litrosUsados,
   totalPeces,
@@ -54,16 +68,12 @@ export function ResumenSidebar({
   cartProblem,
   hasDraft,
 }: ResumenSidebarProps) {
-  const selectedPrediseno = PECERAS_PREDISENO.find(p => p.id === state.selectedPeceraId) ?? null
-  const selectedFiltro = FILTROS.find(f => f.id === state.selectedFiltroId) ?? null
-  const selectedIluminacion = ILUMINACIONES.find(l => l.id === state.selectedIluminacionId) ?? null
-  const accesoriosActivos = ACCESORIOS_OPCIONALES.filter(a => state.accesoriosSeleccionados[a.id])
-  const tankVolume = selectedAquarium
+  const tankVolume = selectedAquarium?.litros
     ? `${volumeFormat.format(selectedAquarium.litros)} L / ${volumeFormat.format(selectedAquarium.litros / 3.785411784)} gal`
     : '—'
 
   const hasItems = total > 0
-  const mitadInicial = Math.round(total * 0.5)
+  const totalLabel = isCustom ? 'Total estimado' : 'Total'
 
   return (
     <Dialog>
@@ -91,11 +101,11 @@ export function ResumenSidebar({
         {/* Items list */}
         <ul className="flex flex-col gap-2">
           {/* Water type */}
-          {state.waterType && (
+          {waterType && (
             <SidebarItem
-              label={state.waterType === 'dulce' ? 'Agua Dulce' : 'Agua Salada'}
+              label={waterType === 'dulce' ? 'Agua Dulce' : 'Agua Salada'}
               price={null}
-              icon={state.waterType === 'dulce' ? '💧' : '🌊'}
+              icon={waterType === 'dulce' ? '💧' : '🌊'}
               onRemove={onRemoveWaterType}
             />
           )}
@@ -103,9 +113,9 @@ export function ResumenSidebar({
           {/* Pecera */}
           {selectedAquarium && (
             <SidebarItem
-              label={selectedPrediseno ? `Kit: ${selectedPrediseno.name}` : selectedAquarium.name}
+              label={isKit ? `Kit: ${selectedAquarium.name}` : selectedAquarium.name}
               price={selectedAquarium.price}
-              icon={selectedPrediseno ? '📦' : selectedAquarium.image ? '🐠' : '🐟'}
+              icon={isKit ? '📦' : '🐠'}
               onRemove={onRemovePecera}
             />
           )}
@@ -140,11 +150,11 @@ export function ResumenSidebar({
           ))}
 
           {/* Peces */}
-          {fishItems.map(({ fish, qty }) => (
+          {fishItems.map(({ fish, quantity }) => (
             <SidebarItem
               key={fish.id}
-              label={`${fish.name} ×${qty}`}
-              price={fish.price * qty}
+              label={`${fish.name} ×${quantity}`}
+              price={fish.price * quantity}
               icon={fish.waterType === 'dulce' ? '🐟' : '🐠'}
               onRemove={() => onRemoveFish(fish.id)}
             />
@@ -164,13 +174,15 @@ export function ResumenSidebar({
           <>
             <div className="mt-4 border-t border-border pt-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-foreground">Total</span>
+                <span className="text-sm font-medium text-foreground">{totalLabel}</span>
                 <span className="font-mono text-base font-medium text-primary">
                   {formatColones(total)}
                 </span>
               </div>
               <p className="mt-1 text-xs text-foreground/60">
-                50% inicial: <span className="font-mono">{formatColones(mitadInicial)}</span>
+                {isCustom
+                  ? `${CUSTOM_PRICE_NOTE} Después pagás el 50% y el resto al recibirla.`
+                  : 'Se paga completo en el carrito.'}
               </p>
             </div>
           </>
@@ -178,6 +190,11 @@ export function ResumenSidebar({
 
         {/* Actions */}
         <div className="mt-4 flex flex-col gap-2">
+          {faltaFiltro && (
+            <p className="rounded-lg bg-sand/20 px-3 py-2 text-xs text-foreground/80">
+              Los peces necesitan un filtro. Si ya tenés uno, podés continuar.
+            </p>
+          )}
           <button
             type="button"
             disabled={!canAddToCart}
@@ -265,15 +282,15 @@ export function ResumenSidebar({
           <div className="mt-3 grid gap-2 text-sm text-foreground/80">
             <div className="flex justify-between">
               <span>Tipo de agua</span>
-              <span>{state.waterType === 'salada' ? 'Agua Salada' : state.waterType === 'dulce' ? 'Agua Dulce' : 'No seleccionada'}</span>
+              <span>{waterType === 'salada' ? 'Agua Salada' : waterType === 'dulce' ? 'Agua Dulce' : 'No seleccionada'}</span>
             </div>
             <div className="flex justify-between">
-              <span>{selectedPrediseno ? 'Kit' : 'Pecera'}</span>
+              <span>{isKit ? 'Kit' : 'Pecera'}</span>
               <span>{selectedAquarium?.name ?? 'No seleccionada'}</span>
             </div>
             <div className="flex justify-between">
               <span>Filtro</span>
-              <span>{selectedPrediseno ? 'Incluido en el kit' : selectedFiltro?.name ?? 'No seleccionado'}</span>
+              <span>{isKit ? 'Incluido en el kit' : selectedFiltro?.name ?? 'No seleccionado'}</span>
             </div>
             <div className="flex justify-between">
               <span>Iluminación</span>
@@ -281,14 +298,14 @@ export function ResumenSidebar({
             </div>
             <div className="flex justify-between">
               <span>Litros usados</span>
-              <span>{tankVolume}</span>
+              <span>{selectedAquarium ? `${litrosUsados} L de ${tankVolume}` : '—'}</span>
             </div>
             <div className="flex justify-between">
               <span>Total de peces</span>
               <span>{totalPeces}</span>
             </div>
             <div className="flex justify-between pt-2 border-t border-border">
-              <span className="font-semibold">Total</span>
+              <span className="font-semibold">{totalLabel}</span>
               <span className="font-mono font-semibold text-primary">{formatColones(total)}</span>
             </div>
           </div>
@@ -297,15 +314,15 @@ export function ResumenSidebar({
         <div className="rounded-lg border border-border bg-background p-4">
           <h4 className="text-sm font-semibold text-foreground">Detalle de selección</h4>
           <ul className="mt-3 space-y-2 text-sm">
-            {state.waterType && (
+            {waterType && (
               <li className="flex justify-between rounded-md bg-secondary/60 p-3">
-                <span>{state.waterType === 'dulce' ? 'Agua Dulce' : 'Agua Salada'}</span>
+                <span>{waterType === 'dulce' ? 'Agua Dulce' : 'Agua Salada'}</span>
                 <span className="font-mono">—</span>
               </li>
             )}
             {selectedAquarium && (
               <li className="flex justify-between rounded-md bg-secondary/60 p-3">
-                <span>{selectedPrediseno ? `Kit: ${selectedPrediseno.name}` : selectedAquarium.name}</span>
+                <span>{isKit ? `Kit: ${selectedAquarium.name}` : selectedAquarium.name}</span>
                 <span className="font-mono">{formatColones(selectedAquarium.price)}</span>
               </li>
             )}
@@ -328,10 +345,10 @@ export function ResumenSidebar({
               </li>
             ))}
             {fishItems.length > 0 ? (
-              fishItems.map(({ fish, qty }) => (
+              fishItems.map(({ fish, quantity }) => (
                 <li key={fish.id} className="flex justify-between rounded-md bg-secondary/60 p-3">
-                  <span>{fish.name} ×{qty}</span>
-                  <span className="font-mono">{formatColones(fish.price * qty)}</span>
+                  <span>{fish.name} ×{quantity}</span>
+                  <span className="font-mono">{formatColones(fish.price * quantity)}</span>
                 </li>
               ))
             ) : (

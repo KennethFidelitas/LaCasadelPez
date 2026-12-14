@@ -1,6 +1,12 @@
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { redirect } from "next/navigation"
+import {
+  CampoTipoAguaAnimal,
+  CamposCompatibilidad,
+  TipoAguaProvider,
+} from "@/components/inventario/campos-convivencia-animal"
+import { animalAquariumDataFromForm, animalAquariumMeta, readAnimalAquariumData } from "@/lib/aquarium-data"
 
 const ANIMAL_IMAGES_BUCKET = "animal-images"
 const MAX_IMAGES = 5
@@ -35,7 +41,7 @@ async function registrarAnimal(formData: FormData) {
   const tamanioMaximo = Number(formData.get("tamanioMaximo")) || null
   const origen = formData.get("origen") as string
   const esperanzaVida = formData.get("esperanzaVida") as string
-  const compatibilidad = formData.get("compatibilidad") as string
+  const convivencia = animalAquariumDataFromForm(formData)
   const imagenes = formData
     .getAll("imagenes")
     .filter((value): value is File => value instanceof File && value.size > 0)
@@ -52,6 +58,8 @@ async function registrarAnimal(formData: FormData) {
     .replace(/(^-|-$)/g, "")
 
   const sku = `AN-${Date.now()}`
+
+  if (!convivencia.agua) throw new Error("Seleccione el tipo de agua del animal.")
 
   const supabase = await createClient()
   const storage = createAdminClient()
@@ -134,9 +142,7 @@ async function registrarAnimal(formData: FormData) {
     max_size: tamanioMaximo,
     origin: origen || null,
     lifespan: esperanzaVida || null,
-    compatibility: compatibilidad
-      ? compatibilidad.split(",").map((item: string) => item.trim())
-      : null,
+    meta: animalAquariumMeta(convivencia),
     images: imageUrls.length ? imageUrls : null,
     is_active: true,
     is_featured: esFeatured,
@@ -172,7 +178,11 @@ async function registrarAnimal(formData: FormData) {
   redirect("/dashboard")
 }
 
-export default function AgregarAnimalPage() {
+export default async function AgregarAnimalPage() {
+  const { data, error } = await createAdminClient().from("animals").select("id, name, meta").order("name")
+  if (error) throw new Error(error.message)
+  const animales = data.map(({ id, name, meta }) => ({ id, name, agua: readAnimalAquariumData(meta).agua }))
+
   return (
     <main className="min-h-screen p-8">
       <div className="mx-auto max-w-2xl">
@@ -192,6 +202,7 @@ export default function AgregarAnimalPage() {
           action={registrarAnimal}
           className="rounded-xl border bg-white p-6 shadow-sm"
         >
+          <TipoAguaProvider>
           <div className="grid gap-6">
             {/* Información básica */}
             <div className="border-b pb-6">
@@ -349,17 +360,7 @@ export default function AgregarAnimalPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-sm font-medium">
-                    Compatibilidad
-                  </label>
-                  <textarea
-                    name="compatibilidad"
-                    placeholder="Especies compatibles y restricciones"
-                    className="w-full rounded-md border px-3 py-2"
-                    rows={2}
-                  />
-                </div>
+                <CamposCompatibilidad animales={animales} />
               </div>
             </div>
 
@@ -368,6 +369,8 @@ export default function AgregarAnimalPage() {
               <h3 className="mb-4 text-lg font-semibold">Parámetros del acuario</h3>
 
               <div className="grid gap-4">
+                <CampoTipoAguaAnimal />
+
                 <div>
                   <label className="mb-1 block text-sm font-medium">
                     Tamaño mínimo del acuario (litros)
@@ -379,6 +382,9 @@ export default function AgregarAnimalPage() {
                     placeholder="Ej: 20"
                     className="w-full rounded-md border px-3 py-2"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    En Arma tu Pecera no se podrá elegir para peceras más pequeñas.
+                  </p>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
@@ -455,6 +461,9 @@ export default function AgregarAnimalPage() {
                     placeholder="Ej: 8"
                     className="w-full rounded-md border px-3 py-2"
                   />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Tamaño de adulto. Con él se calcula cuántos caben en una pecera.
+                  </p>
                 </div>
               </div>
             </div>
@@ -542,6 +551,7 @@ export default function AgregarAnimalPage() {
               </button>
             </div>
           </div>
+          </TipoAguaProvider>
         </form>
       </div>
     </main>

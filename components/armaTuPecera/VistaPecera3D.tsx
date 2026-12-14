@@ -4,22 +4,26 @@ import { Suspense, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Edges, OrbitControls, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
-import { FILTROS, ILUMINACIONES, PECERAS_PREDISENO, PECES } from './data'
-import type { Pecera, WaterType } from './types'
+import { normalizeText } from '@/lib/aquarium-data'
+import { fishCutout } from './data'
+import type { FishSelection } from './rules'
+import type { Accesorio, WaterType } from './types'
 
 interface Props {
   waterType: WaterType | null
-  pecera: Pecera | null
-  filtroId: string | null
-  iluminacionId: string | null
-  accesoriosSeleccionados: Record<string, boolean>
-  fishQuantities: Record<string, number>
+  pecera: { litros: number | null; dimensions: string } | null
+  /** Lo que trae un kit se lee de su descripción. */
+  kitDescription: string | null
+  hasFilter: boolean
+  hasLight: boolean
+  accesorios: Accesorio[]
+  peces: FishSelection[]
 }
 
 interface FishInstance {
   key: string
   name: string
-  image?: string
+  image: string
   start: [number, number, number]
   speed: number
   scale: number
@@ -29,47 +33,27 @@ interface FishInstance {
 export function VistaPecera3D({
   waterType,
   pecera,
-  filtroId,
-  iluminacionId,
-  accesoriosSeleccionados,
-  fishQuantities,
+  kitDescription,
+  hasFilter: filterSelected,
+  hasLight: lightSelected,
+  accesorios,
+  peces,
 }: Props) {
-  const filtro = FILTROS.find(item => item.id === filtroId) ?? null
-  const iluminacion = ILUMINACIONES.find(item => item.id === iluminacionId) ?? null
-  const prediseno = PECERAS_PREDISENO.find(item => item.id === pecera?.id) ?? null
-
   const dimensiones = useMemo(() => parseDimensions(pecera?.dimensions), [pecera?.dimensions])
-  const fish = useMemo(() => createFishInstances(fishQuantities), [fishQuantities])
-  const hasSubstrate = Boolean(
-    accesoriosSeleccionados['sustrato-planted'] ||
-    accesoriosSeleccionados['sustrato-marino'] ||
-    prediseno?.incluye.some(item => item.toLowerCase().includes('sustrato') || item.toLowerCase().includes('arena')),
-  )
-  const hasPlants = Boolean(
-    accesoriosSeleccionados['co2-kit'] ||
-    accesoriosSeleccionados['sustrato-planted'] ||
-    prediseno?.id === 'planted-tank',
-  )
-  const hasHeater = Boolean(
-    accesoriosSeleccionados.calentador ||
-    accesoriosSeleccionados['calentador-xl'] ||
-    prediseno?.incluye.some(item => item.toLowerCase().includes('calentador')),
-  )
-  const hasLid = Boolean(
-    accesoriosSeleccionados.tapa ||
-    prediseno?.incluye.some(item => item.toLowerCase().includes('tapa')),
-  )
-  const hasFilter = Boolean(filtro || prediseno)
-  const hasCo2 = Boolean(accesoriosSeleccionados['co2-kit'] || prediseno?.incluye.some(item => item.includes('CO₂')))
-  const hasThermometer = Boolean(accesoriosSeleccionados.termometro || prediseno?.incluye.some(item => item.toLowerCase().includes('termómetro')))
-  const hasNet = Boolean(accesoriosSeleccionados['red-peces'])
-  const hasSiphon = Boolean(accesoriosSeleccionados.sifon)
-  const hasOsmosis = Boolean(accesoriosSeleccionados.osmoinstalada)
-  const substrateType = accesoriosSeleccionados['sustrato-marino']
-    ? 'marino'
-    : accesoriosSeleccionados['sustrato-planted'] || prediseno?.id === 'planted-tank'
-      ? 'plantado'
-      : 'natural'
+  const fish = useMemo(() => createFishInstances(peces), [peces])
+  const kit = normalizeText(kitDescription ?? '')
+  const decoracion = accesorios.filter(item => item.grupo === 'decoracion').map(item => normalizeText(item.name)).join(' ')
+
+  const hasFilter = filterSelected || kitDescription !== null
+  const hasLight = lightSelected || kitDescription !== null
+  const hasHeater = accesorios.some(item => item.grupo === 'calentador') || kit.includes('calentador')
+  const hasSubstrate = /sustrato|arena/.test(kit + decoracion)
+  const hasPlants = /planta/.test(kit + decoracion)
+  const hasLog = /tronco|madera/.test(decoracion)
+  const hasLid = /\btapa\b/.test(kit)
+  const hasCo2 = /co₂|co2/.test(kit)
+  const hasThermometer = kit.includes('termometro')
+  const substrateType = /arena/.test(kit + decoracion) ? 'marino' : hasPlants ? 'plantado' : 'natural'
 
   if (!pecera) {
     return (
@@ -81,11 +65,7 @@ export function VistaPecera3D({
     )
   }
 
-  const lightColor = iluminacion?.id === 'luz-reef'
-    ? '#69bfff'
-    : iluminacion?.id === 'luz-planted'
-      ? '#fff0b8'
-      : '#d9f6ff'
+  const lightColor = waterType === 'salada' ? '#69bfff' : '#d9f6ff'
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-slate-950 text-white shadow-xl">
@@ -95,7 +75,7 @@ export function VistaPecera3D({
           <p className="text-xs text-slate-400">Arrastra para girar · rueda para acercar · doble clic para restablecer</p>
         </div>
         <div className="flex gap-2 text-xs">
-          <span className="rounded-full bg-white/10 px-3 py-1">{pecera.litros} L</span>
+          <span className="rounded-full bg-white/10 px-3 py-1">{pecera.litros ?? '—'} L</span>
           <span className="rounded-full bg-cyan-400/15 px-3 py-1 text-cyan-100">{pecera.dimensions}</span>
         </div>
       </div>
@@ -109,24 +89,22 @@ export function VistaPecera3D({
           <Suspense fallback={null}>
             <ambientLight intensity={0.75} />
             <directionalLight position={[4, 7, 5]} intensity={1.5} color={lightColor} />
-            {iluminacion && (
+            {lightSelected && (
               <pointLight position={[0, dimensiones.height / 2 + 0.6, 0]} intensity={18} distance={9} color={lightColor} />
             )}
             <AquariumScene
               dimensions={dimensiones}
               waterType={waterType}
               lightColor={lightColor}
-              hasLight={Boolean(iluminacion || prediseno)}
+              hasLight={hasLight}
               hasFilter={hasFilter}
               hasSubstrate={hasSubstrate}
               hasPlants={hasPlants}
               hasHeater={hasHeater}
+              hasLog={hasLog}
               hasLid={hasLid}
               hasCo2={hasCo2}
               hasThermometer={hasThermometer}
-              hasNet={hasNet}
-              hasSiphon={hasSiphon}
-              hasOsmosis={hasOsmosis}
               substrateType={substrateType}
               fish={fish}
             />
@@ -145,7 +123,7 @@ export function VistaPecera3D({
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-2 text-[11px] text-slate-200">
           <span className="rounded-full bg-black/45 px-2.5 py-1 backdrop-blur">{waterType === 'salada' ? 'Agua salada' : 'Agua dulce'}</span>
           {hasFilter && <span className="rounded-full bg-black/45 px-2.5 py-1 backdrop-blur">Filtro</span>}
-          {(iluminacion || prediseno) && <span className="rounded-full bg-black/45 px-2.5 py-1 backdrop-blur">Iluminación</span>}
+          {hasLight && <span className="rounded-full bg-black/45 px-2.5 py-1 backdrop-blur">Iluminación</span>}
           {fish.length > 0 && <span className="rounded-full bg-black/45 px-2.5 py-1 backdrop-blur">{fish.length} peces</span>}
         </div>
       </div>
@@ -162,12 +140,10 @@ function AquariumScene({
   hasSubstrate,
   hasPlants,
   hasHeater,
+  hasLog,
   hasLid,
   hasCo2,
   hasThermometer,
-  hasNet,
-  hasSiphon,
-  hasOsmosis,
   substrateType,
   fish,
 }: {
@@ -179,12 +155,10 @@ function AquariumScene({
   hasSubstrate: boolean
   hasPlants: boolean
   hasHeater: boolean
+  hasLog: boolean
   hasLid: boolean
   hasCo2: boolean
   hasThermometer: boolean
-  hasNet: boolean
-  hasSiphon: boolean
-  hasOsmosis: boolean
   substrateType: 'marino' | 'plantado' | 'natural'
   fish: FishInstance[]
 }) {
@@ -238,11 +212,9 @@ function AquariumScene({
       {hasHeater && <Heater width={width} height={height} depth={depth} />}
       {hasCo2 && <Co2System width={width} height={height} depth={depth} />}
       {hasThermometer && <Thermometer width={width} height={height} depth={depth} />}
-      {hasNet && <FishNet width={width} height={height} depth={depth} />}
-      {hasSiphon && <Siphon width={width} height={height} depth={depth} />}
-      {hasOsmosis && <OsmosisUnit width={width} height={height} depth={depth} />}
       {hasPlants && <Plants width={width} height={height} depth={depth} />}
       {!hasPlants && <Rocks height={height} />}
+      {hasLog && <Log width={width} height={height} depth={depth} />}
 
       {fish.map(item => (
         <AnimatedFish key={item.key} fish={item} bounds={{ width, height, depth }} />
@@ -253,7 +225,7 @@ function AquariumScene({
 
 function AnimatedFish({ fish, bounds }: { fish: FishInstance; bounds: SceneDimensions }) {
   const ref = useRef<THREE.Sprite>(null)
-  const texture = useTexture(fish.image ? `/${encodeURIComponent(fish.image)}` : '/placeholder.svg')
+  const texture = useTexture(fish.image)
 
   useMemo(() => {
     texture.colorSpace = THREE.SRGBColorSpace
@@ -381,57 +353,6 @@ function Thermometer({ width, height, depth }: SceneDimensions) {
   )
 }
 
-function FishNet({ width, height, depth }: SceneDimensions) {
-  return (
-    <group position={[width * 0.28, 0.15, -depth / 2 + 0.12]} rotation={[0, 0, -0.3]}>
-      <mesh position={[0, -0.45, 0]}>
-        <cylinderGeometry args={[0.025, 0.025, height * 0.72, 10]} />
-        <meshStandardMaterial color="#e87931" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, height * 0.08, 0]}>
-        <torusGeometry args={[0.28, 0.025, 10, 28]} />
-        <meshStandardMaterial color="#d8e4e8" metalness={0.5} />
-      </mesh>
-      <mesh position={[0, height * 0.08, 0.005]}>
-        <circleGeometry args={[0.255, 24]} />
-        <meshBasicMaterial color="#9bd6e1" transparent opacity={0.18} wireframe />
-      </mesh>
-    </group>
-  )
-}
-
-function Siphon({ width, height, depth }: SceneDimensions) {
-  return (
-    <group position={[-width * 0.22, 0, depth / 2 - 0.12]}>
-      <mesh position={[0, -height * 0.12, 0]}>
-        <cylinderGeometry args={[0.055, 0.1, height * 0.48, 14]} />
-        <meshPhysicalMaterial color="#bdeefa" transparent opacity={0.42} transmission={0.5} roughness={0.2} />
-      </mesh>
-      <mesh position={[0.18, height * 0.18, 0]} rotation={[0, 0, -0.48]}>
-        <torusGeometry args={[0.33, 0.025, 10, 30, Math.PI * 1.2]} />
-        <meshStandardMaterial color="#d7f4f8" transparent opacity={0.7} />
-      </mesh>
-    </group>
-  )
-}
-
-function OsmosisUnit({ width, height, depth }: SceneDimensions) {
-  return (
-    <group position={[-width / 2 + 0.28, height * 0.18, -depth / 2 + 0.22]}>
-      {[0, 1, 2].map(index => (
-        <mesh key={index} position={[index * 0.13, 0, 0]}>
-          <cylinderGeometry args={[0.065, 0.065, height * 0.48, 14]} />
-          <meshStandardMaterial color={index === 1 ? '#cbd5e1' : '#eff6ff'} metalness={0.2} roughness={0.25} />
-        </mesh>
-      ))}
-      <mesh position={[0.13, height * 0.29, 0]}>
-        <boxGeometry args={[0.48, 0.12, 0.18]} />
-        <meshStandardMaterial color="#1f4c70" metalness={0.35} />
-      </mesh>
-    </group>
-  )
-}
-
 function Plants({ width, height, depth }: SceneDimensions) {
   const positions = [
     [-width * 0.34, -height / 2 + 0.18, -depth * 0.22],
@@ -470,6 +391,21 @@ function Rocks({ height }: { height: number }) {
   )
 }
 
+function Log({ width, height, depth }: SceneDimensions) {
+  return (
+    <group position={[width * 0.2, -height / 2 + 0.3, -depth * 0.1]} rotation={[0, 0.4, Math.PI / 2.3]}>
+      <mesh>
+        <cylinderGeometry args={[0.09, 0.14, width * 0.36, 10]} />
+        <meshStandardMaterial color="#6b4423" roughness={1} />
+      </mesh>
+      <mesh position={[0.16, 0.2, 0]} rotation={[0, 0, -0.9]}>
+        <cylinderGeometry args={[0.04, 0.07, 0.5, 8]} />
+        <meshStandardMaterial color="#7c5330" roughness={1} />
+      </mesh>
+    </group>
+  )
+}
+
 interface SceneDimensions {
   width: number
   height: number
@@ -488,17 +424,15 @@ function parseDimensions(value?: string): SceneDimensions {
   }
 }
 
-function createFishInstances(quantities: Record<string, number>): FishInstance[] {
+function createFishInstances(peces: FishSelection[]): FishInstance[] {
   const result: FishInstance[] = []
-  Object.entries(quantities).forEach(([fishId, quantity]) => {
-    const fish = PECES.find(item => item.id === fishId)
-    if (!fish) return
+  peces.forEach(({ fish, quantity }) => {
     for (let index = 0; index < quantity; index += 1) {
-      const seed = hash(`${fishId}-${index}`)
+      const seed = hash(`${fish.id}-${index}`)
       result.push({
-        key: `${fishId}-${index}`,
+        key: `${fish.id}-${index}`,
         name: fish.name,
-        image: fish.image,
+        image: fishCutout(fish),
         start: [0, -0.78 + ((seed >> 3) % 17) / 10, -0.85 + ((seed >> 5) % 18) / 10],
         speed: 0.38 + (seed % 5) * 0.055,
         scale: 0.72 + (seed % 4) * 0.08,
