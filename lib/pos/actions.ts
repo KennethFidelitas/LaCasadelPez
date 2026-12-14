@@ -1,5 +1,7 @@
 'use server'
 
+import { activeBorrowers } from '@/lib/customers/credit-access'
+
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -142,7 +144,7 @@ export async function getPosCreditCustomers() {
 
   if (error) throw new Error(error.message)
 
-  return ((data ?? []) as CreditCustomerProfile[]).map((profile) => ({
+  return (await activeBorrowers((data ?? []) as CreditCustomerProfile[])).map((profile) => ({
     id: profile.id,
     label: creditCustomerLabel(profile),
     email: profile.email,
@@ -218,17 +220,17 @@ export async function updateOrderStatus(input: unknown) {
 
 export async function createPosSale(input: unknown) {
   const parsed = posSaleSchema.safeParse(input)
-  if (!parsed.success) throw new Error(parsed.error.issues[0].message)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
   const payload = parsed.data
   const supabase = await createClient()
 
   const user = await requirePosStaff(supabase)
 
   const itemIds = payload.items.map((item) => item.id)
-  if (new Set(itemIds).size !== itemIds.length) throw new Error('El carrito contiene productos repetidos.')
+  if (new Set(itemIds).size !== itemIds.length) return { error: 'El carrito contiene productos repetidos.' }
   const subtotal = Math.round(payload.items.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100
   const discount = payload.discount
-  if (discount > subtotal) throw new Error('El descuento no puede superar el subtotal.')
+  if (discount > subtotal) return { error: 'El descuento no puede superar el subtotal.' }
   const total = Math.round((subtotal - discount) * 100) / 100
   const method = PAYMENT_METHOD_MAP[payload.paymentMethod]
   // En una venta a crédito, el efectivo es el adelanto que el cliente paga hoy
@@ -237,35 +239,38 @@ export async function createPosSale(input: unknown) {
   const card = method === 'tarjeta' || method === 'mixto' ? payload.cardAmount : 0
   const credit = method === 'credito' ? Math.round((total - cash) * 100) / 100 : 0
   if (method === 'credito' && credit <= 0) {
-    throw new Error('El adelanto cubre el total de la venta. Registrala como pago en efectivo.')
+    return { error: 'El adelanto cubre el total de la venta. Registrala como pago en efectivo.' }
   }
   if (Math.round((cash + card + credit) * 100) < Math.round(total * 100)) {
-    throw new Error('El monto recibido no cubre el total de la venta.')
+    return { error: 'El monto recibido no cubre el total de la venta.' }
   }
-  if (card + credit > total) throw new Error('El monto de tarjeta o crédito no puede superar el total.')
+  if (card + credit > total) return { error: 'El monto de tarjeta o crédito no puede superar el total.' }
 
   // BUG-M06-02: una venta fiada debe quedar a nombre de un cliente y generar su deuda.
-  let creditCustomer: { id: string; label: string } | null = null
+  let creditCustomer: { id: string; label: string; email: string | null } | null = null
   if (credit > 0) {
-    if (!payload.customerId) throw new Error('Seleccioná el cliente al que se le da el crédito.')
-    if (!payload.creditDueDate) throw new Error('Ingresá la fecha de vencimiento del crédito.')
+    if (!payload.customerId) return { error: 'Seleccioná el cliente al que se le da el crédito.' }
+    if (!payload.creditDueDate) return { error: 'Ingresá la fecha de vencimiento del crédito.' }
     if (payload.creditDueDate < todayInCostaRica()) {
-      throw new Error('La fecha de vencimiento no puede ser anterior a hoy.')
+      return { error: 'La fecha de vencimiento no puede ser anterior a hoy.' }
     }
     const { data: profile, error: profileError } = await createAdminClient()
       .from('profiles')
       .select('id, email, first_name, last_name, role')
       .eq('id', payload.customerId)
       .maybeSingle()
-    if (profileError) throw new Error(profileError.message)
+    if (profileError) return { error: 'No se pudieron verificar los datos de la venta.' }
     if (!profile || profile.role !== 'customer') {
-      throw new Error('El cliente seleccionado no tiene una cuenta de cliente.')
+      return { error: 'El cliente seleccionado no tiene una cuenta de cliente.' }
     }
-    creditCustomer = { id: profile.id, label: creditCustomerLabel(profile) }
+    if (!(await activeBorrowers([profile])).length) {
+      return { error: 'El cliente está suspendido. Seleccioná otro cliente.' }
+    }
+    creditCustomer = { id: profile.id, label: creditCustomerLabel(profile), email: profile.email?.trim() || null }
   }
 
   const session = await findOpenSession(supabase, user.id)
-  if (!session) throw new Error('Debés abrir la caja antes de confirmar una venta.')
+  if (!session) return { error: 'Debés abrir la caja antes de confirmar una venta.' }
 
   const { data: inventories, error: inventoryError } = await supabase
     .from('inventory')
@@ -273,7 +278,7 @@ export async function createPosSale(input: unknown) {
     .in('product_id', itemIds)
 
   if (inventoryError) {
-    throw new Error(inventoryError.message)
+    return { error: 'No se pudieron verificar los datos de la venta.' }
   }
 
   const inventoryByProductId = new Map<string, Array<{ id: string; quantity: number }>>()
@@ -293,11 +298,11 @@ export async function createPosSale(input: unknown) {
     const availableStock = inventoryRows.reduce((sum, inventory) => sum + inventory.quantity, 0)
 
     if (inventoryRows.length === 0) {
-      throw new Error(`El producto ${item.name} no tiene inventario configurado.`)
+      return { error: `El producto ${item.name} no tiene inventario configurado.` }
     }
 
     if (availableStock < item.quantity) {
-      throw new Error(`Stock insuficiente para ${item.name}.`)
+      return { error: `Stock insuficiente para ${item.name}.` }
     }
   }
 
@@ -305,6 +310,7 @@ export async function createPosSale(input: unknown) {
     .from('orders')
     .insert({
       user_id: creditCustomer?.id ?? null,
+      customer_email: creditCustomer?.email ?? null,
       status: 'confirmado',
       // Lo fiado queda pendiente hasta que el crédito se salde en Clientes y créditos.
       payment_status: creditCustomer ? 'pendiente' : 'pagado',
@@ -449,6 +455,7 @@ export async function createPosSale(input: unknown) {
     orderNumber: order.order_number,
     transactionId: transaction.id,
     transactionNumber: transaction.transaction_number,
+    customerEmail: creditCustomer?.email ?? null,
     customerName: creditCustomer?.label ?? null,
     paymentStatus: creditCustomer ? 'pendiente' as const : 'pagado' as const,
     total,

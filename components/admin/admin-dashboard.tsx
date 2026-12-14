@@ -562,6 +562,14 @@ export function AdminDashboard({
           creditDueDate: paymentMethod === 'credito' ? creditDueDate : null,
         })
 
+        if ('error' in sale) {
+          if (paymentMethod === 'credito') {
+            setCreditCustomers(null)
+            setCreditCustomerId('')
+          }
+          toast.error(sale.error)
+          return
+        }
         setLastTransactionId(sale.transactionId)
         setPosCatalog((current) => current.map((product) => ({
           ...product,
@@ -573,7 +581,7 @@ export function AdminDashboard({
             id: sale.orderId,
             orderNumber: sale.orderNumber,
             customer: sale.customerName ?? 'Cliente de mostrador',
-            customerEmail: null,
+            customerEmail: sale.customerEmail,
             channel: 'POS',
             total: sale.total,
             status: 'Confirmado',
@@ -610,7 +618,7 @@ export function AdminDashboard({
             : `Venta ${sale.transactionNumber} registrada correctamente`,
         )
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'No se pudo registrar la venta')
+        toast.error('No se pudo completar la venta. Revisá el historial antes de reintentar.')
       }
     })
   }
@@ -633,34 +641,36 @@ export function AdminDashboard({
 
     const [item] = cartItems
 
-    startApartando(() => {
-      void (async () => {
-        try {
-          await crearApartado({
-            customer_name: apartarCustomerName.trim(),
-            customer_phone: apartarCustomerPhone.trim(),
-            customer_email: apartarCustomerEmail.trim() || undefined,
-            item_type: 'product',
-            product_id: item.id,
-            quantity: item.quantity,
-            total_price: subtotal,
-            deposit_amount: apartarDeposit,
-            expires_days: apartarDays,
-            created_by: adminUserId,
-          })
-
-          setCartItems([])
-          setApartarDialogOpen(false)
-          setApartarCustomerName('')
-          setApartarCustomerPhone('')
-          setApartarCustomerEmail('')
-          setApartarDeposit(0)
-          setApartarDays(7)
-          toast.success('Apartado creado correctamente')
-        } catch (error) {
-          setApartarError(error instanceof Error ? error.message : 'No se pudo crear el apartado')
+    startApartando(async () => {
+      try {
+        const result = await crearApartado({
+          customer_name: apartarCustomerName.trim(),
+          customer_phone: apartarCustomerPhone.trim(),
+          customer_email: apartarCustomerEmail.trim() || undefined,
+          item_type: 'product',
+          product_id: item.id,
+          quantity: item.quantity,
+          total_price: subtotal,
+          deposit_amount: apartarDeposit,
+          expires_days: apartarDays,
+          created_by: adminUserId,
+        })
+        if ('error' in result) {
+          setApartarError(result.error)
+          return
         }
-      })()
+
+        setCartItems([])
+        setApartarDialogOpen(false)
+        setApartarCustomerName('')
+        setApartarCustomerPhone('')
+        setApartarCustomerEmail('')
+        setApartarDeposit(0)
+        setApartarDays(7)
+        toast.success('Apartado creado correctamente')
+      } catch (error) {
+        setApartarError('No se pudo crear el apartado. Revisá el historial antes de reintentar.')
+      }
     })
   }
 
@@ -677,6 +687,7 @@ export function AdminDashboard({
           return
         }
         setCustomerRecords((current) => [result.customer, ...current])
+        setCreditCustomers(null)
         setCustomerForm(initialCustomerForm)
         if (result.emailFailed) {
           toast.warning(result.message)
@@ -1092,7 +1103,7 @@ export function AdminDashboard({
                         <p className="text-sm text-muted-foreground">Apartado</p>
                         <Dialog
                           open={apartarDialogOpen}
-                          onOpenChange={(open) => { setApartarDialogOpen(open); if (!open) setApartarError(null) }}
+                          onOpenChange={(open) => { setApartarDialogOpen(open); setApartarError(null) }}
                         >
                           <DialogTrigger asChild>
                             <Button
@@ -1168,7 +1179,7 @@ export function AdminDashboard({
                               )}
                             </div>
                             <DialogFooter>
-                              <Button variant="outline" onClick={() => setApartarDialogOpen(false)} disabled={isApartando}>
+                              <Button variant="outline" onClick={() => { setApartarError(null); setApartarDialogOpen(false) }} disabled={isApartando}>
                                 Cancelar
                               </Button>
                               <Button onClick={handleApartarCart} disabled={isApartando}>
@@ -1760,7 +1771,11 @@ export function AdminDashboard({
                             <p>Creado: {formatDateTime(customer.createdAt)}</p>
                             {customer.notes && <p>Nota: {customer.notes}</p>}
                           </div>
-                          <CustomerContactControls customer={customer} onChange={(updated) => setCustomerRecords((records) => records.map((record) => record.id === updated.id ? updated : record))} />
+                          <CustomerContactControls customer={customer} onChange={(updated) => {
+                            setCustomerRecords((records) => records.map((record) => record.id === updated.id ? updated : record))
+                            setCreditCustomers(null)
+                            setCreditCustomerId('')
+                          }} />
                         </div>
                       ))
                     )}
