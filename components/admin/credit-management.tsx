@@ -164,28 +164,28 @@ export function CreditManagement() {
     <section className="grid gap-6">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <MetricCard
-          title="Creditos registrados"
+          title="Créditos registrados"
           value={String(credits.length)}
           icon={Wallet}
-          detail="Consulta general del modulo crediticio"
+          detail="Consulta general del módulo crediticio"
         />
         <MetricCard
           title="Monto colocado"
           value={formatPrice(creditMetrics.total)}
           icon={CreditCard}
-          detail="Suma historica de creditos creados"
+          detail="Suma histórica de créditos creados"
         />
         <MetricCard
           title="Saldo pendiente"
           value={formatPrice(creditMetrics.pending)}
           icon={Bell}
-          detail={`${creditMetrics.open} creditos abiertos en seguimiento`}
+          detail={`${creditMetrics.open} créditos abiertos en seguimiento`}
         />
         <MetricCard
           title="Vencidos"
           value={String(creditMetrics.overdue)}
           icon={Activity}
-          detail="Casos que requieren gestion administrativa"
+          detail="Casos que requieren gestión administrativa"
         />
         <MetricCard
           title="Riesgo de cobranza"
@@ -198,9 +198,9 @@ export function CreditManagement() {
       <section className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <Card className="rounded-lg">
           <CardHeader>
-            <CardTitle>{editingCreditId ? 'Editar credito' : 'Registrar nuevo credito'}</CardTitle>
+            <CardTitle>{editingCreditId ? 'Editar crédito' : 'Registrar nuevo crédito'}</CardTitle>
             <CardDescription>
-              RF-CR-001 y RF-CR-002: alta y actualizacion de creditos para clientes.
+              RF-CR-001 y RF-CR-002: alta y actualización de créditos para clientes.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
@@ -223,7 +223,7 @@ export function CreditManagement() {
                 </select>
               </div>
               <div className="grid gap-2">
-                <label className="text-sm font-medium text-foreground">Monto del credito</label>
+                <label className="text-sm font-medium text-foreground">Monto del crédito</label>
                 <Input
                   type="number"
                   min="0"
@@ -253,7 +253,7 @@ export function CreditManagement() {
                 )}
               </div>
               <div className="grid gap-2">
-                <label className="text-sm font-medium text-foreground">Fecha limite</label>
+                <label className="text-sm font-medium text-foreground">Fecha límite</label>
                 <Input
                   type="date"
                   value={creditForm.dueDate}
@@ -289,7 +289,7 @@ export function CreditManagement() {
 
         <Card className="rounded-lg">
           <CardHeader>
-            <CardTitle>Consulta de creditos</CardTitle>
+            <CardTitle>Consulta de créditos</CardTitle>
             <CardDescription>
               RF-CR-003 y RF-CR-004: consulta general con acciones para editar o eliminar.
             </CardDescription>
@@ -301,7 +301,7 @@ export function CreditManagement() {
                 <Input
                   value={creditSearch}
                   onChange={(event) => setCreditSearch(event.target.value)}
-                  placeholder="Buscar por cliente, codigo, vendedor o estado"
+                  placeholder="Buscar por cliente, código, vendedor o estado"
                   className="pl-9"
                 />
               </div>
@@ -310,7 +310,7 @@ export function CreditManagement() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Credito</TableHead>
+                  <TableHead>Crédito</TableHead>
                   <TableHead>Cliente</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Saldo</TableHead>

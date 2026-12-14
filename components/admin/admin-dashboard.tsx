@@ -121,12 +121,12 @@ const modules = [
   { key: 'apartados', label: 'Apartados', icon: CalendarClock },
   { key: 'inventory', label: 'Inventario', icon: Boxes },
   { key: 'orders', label: 'Pedidos', icon: ShoppingCart },
-  { key: 'production', label: 'Produccion', icon: Factory },
+  { key: 'production', label: 'Producción', icon: Factory },
   { key: 'customers', label: 'Clientes', icon: Users },
-  { key: 'credits', label: 'Creditos', icon: Wallet },
+  { key: 'credits', label: 'Créditos', icon: Wallet },
   { key: 'reports', label: 'Reportes', icon: FileText },
   { key: 'returns', label: 'Devoluciones', icon: Repeat },
-  { key: 'settings', label: 'Configuracion', icon: Settings2 },
+  { key: 'settings', label: 'Configuración', icon: Settings2 },
 ] as const satisfies ReadonlyArray<{
   key: ModuleKey
   label: string
@@ -719,7 +719,7 @@ export function AdminDashboard({
       <div className="mx-auto flex max-w-[1600px] flex-col md:min-h-screen md:flex-row">
         <aside className="border-b bg-background md:w-72 md:border-b-0 md:border-r">
           <div className="px-4 py-5 md:px-5">
-            <Badge variant="outline">Administracion</Badge>
+            <Badge variant="outline">Administración</Badge>
             <h1 className="mt-3 text-2xl font-semibold text-foreground">La Casa del Pez</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Panel operativo frontend basado en requerimientos funcionales.
@@ -790,10 +790,10 @@ export function AdminDashboard({
                     detail={`${summary.transactionsToday} transacciones · ticket promedio ${formatPrice(summary.averageTicketToday)}`}
                   />
                   <OverviewCard
-                    title="Atencion requerida"
+                    title="Atención requerida"
                     value={String(businessKpis.attentionItems)}
                     icon={Bell}
-                    detail="Pedidos, stock, produccion y devoluciones por revisar"
+                    detail="Pedidos, stock, producción y devoluciones por revisar"
                   />
                   <OverviewCard
                     title="Inventario bajo"
@@ -802,7 +802,7 @@ export function AdminDashboard({
                     detail={inventoryError ? 'No se pudo cargar el inventario.' : `${formatPrice(businessKpis.inventoryValue)} en valor de inventario visible`}
                   />
                   <OverviewCard
-                    title="Produccion activa"
+                    title="Producción activa"
                     value={String(businessKpis.activeProduction)}
                     icon={Factory}
                     detail={`${businessKpis.readyProduction} listas · ${formatPrice(businessKpis.productionBalance)} por cobrar`}
@@ -813,7 +813,7 @@ export function AdminDashboard({
                   <Card className="rounded-lg">
                     <CardHeader>
                       <CardTitle>Estado del negocio</CardTitle>
-                      <CardDescription>Lectura rapida por area operativa con datos actuales.</CardDescription>
+                      <CardDescription>Lectura rápida por área operativa con datos actuales.</CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-4">
                       <FlowRow
@@ -827,8 +827,8 @@ export function AdminDashboard({
                         title="Inventario"
                         description={
                           businessKpis.lowStockItems.length > 0
-                            ? `${businessKpis.lowStockItems.length} articulos estan en minimo o por debajo.`
-                            : 'Sin articulos por debajo del minimo configurado.'
+                            ? `${businessKpis.lowStockItems.length} artículos están en mínimo o por debajo.`
+                            : 'Sin artículos por debajo del mínimo configurado.'
                         }
                         progress={
                           inventoryItems.length === 0
@@ -851,7 +851,7 @@ export function AdminDashboard({
                       />
                       <FlowRow
                         icon={Factory}
-                        title="Produccion"
+                        title="Producción"
                         description={`${businessKpis.activeProduction} ordenes activas y ${businessKpis.readyProduction} listas para entrega.`}
                         progress={
                           businessKpis.activeProduction === 0
@@ -897,17 +897,17 @@ export function AdminDashboard({
                       )}
                       {isAlertEnabled('produccion_lista') && (
                         <AlertRow
-                          title={`${businessKpis.readyProduction} ordenes de produccion listas`}
-                          detail={`${formatPrice(businessKpis.productionBalance)} pendiente de cobrar en produccion activa.`}
+                          title={`${businessKpis.readyProduction} órdenes de producción listas`}
+                          detail={`${formatPrice(businessKpis.productionBalance)} pendiente de cobrar en producción activa.`}
                         />
                       )}
                       {isAlertEnabled('stock_minimo') && !inventoryError && !inventarioLoading && (
                         <AlertRow
-                          title={`${businessKpis.lowStockItems.length} articulos con stock bajo`}
+                          title={`${businessKpis.lowStockItems.length} artículos con stock bajo`}
                           detail={
                             businessKpis.lowStockItems.length > 0
                               ? businessKpis.lowStockItems.slice(0, 3).map((item) => item.name).join(', ')
-                              : 'No hay articulos por debajo del minimo.'
+                              : 'No hay artículos por debajo del mínimo.'
                           }
                         />
                       )}
@@ -938,7 +938,7 @@ export function AdminDashboard({
               <section className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
                 <Card className="rounded-lg">
                   <CardHeader>
-                    <CardTitle>Catalogo rapido POS</CardTitle>
+                    <CardTitle>Catálogo rápido POS</CardTitle>
                     <CardDescription>Agregar productos al carrito y simular una venta en mostrador.</CardDescription>
                   </CardHeader>
                   <CardContent className="grid gap-3">
@@ -1423,7 +1423,7 @@ export function AdminDashboard({
                     <div className="flex items-start justify-between gap-4">
                     <div>
                       <CardTitle>Control de inventario</CardTitle>
-                      <CardDescription>Busqueda, alertas y ajustes rapidos de stock.</CardDescription>
+                      <CardDescription>Búsqueda, alertas y ajustes rápidos de stock.</CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       <Button variant="outline" asChild>
@@ -1439,7 +1439,7 @@ export function AdminDashboard({
                         <Input
                           value={inventorySearch}
                           onChange={(event) => setInventorySearch(event.target.value)}
-                          placeholder="Buscar por nombre, SKU o categoria"
+                          placeholder="Buscar por nombre, SKU o categoría"
                           className="pl-9"
                         />
                       </div>
@@ -1449,11 +1449,11 @@ export function AdminDashboard({
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Articulo</TableHead>
-                          <TableHead>Categoria</TableHead>
-                          <TableHead>Ubicacion</TableHead>
+                          <TableHead>Artículo</TableHead>
+                          <TableHead>Categoría</TableHead>
+                          <TableHead>Ubicación</TableHead>
                           <TableHead>Stock</TableHead>
-                          <TableHead>Minimo</TableHead>
+                          <TableHead>Mínimo</TableHead>
                           <TableHead>Costo</TableHead>
                           <TableHead>Ajuste</TableHead>
                           <TableHead>Editar</TableHead>
@@ -1836,7 +1836,7 @@ export function AdminDashboard({
                     <Link href="/credito">
                       <ActionRow
                         icon={Wallet}
-                        title="Consultar credito"
+                        title="Consultar crédito"
                         detail="Buscar cliente y revisar saldo pendiente."
                       />
                     </Link>
@@ -2004,7 +2004,7 @@ export function AdminDashboard({
               <section className="grid gap-6 lg:grid-cols-2">
                 <Card className="rounded-lg">
                   <CardHeader>
-                    <CardTitle>Configuracion operativa</CardTitle>
+                    <CardTitle>Configuración operativa</CardTitle>
                     <CardDescription>
                       Lo que deberia existir para dejar el sistema listo por sucursal.
                     </CardDescription>
@@ -2013,7 +2013,7 @@ export function AdminDashboard({
                   <CardContent className="grid gap-3">
                     <SettingRow
                       title="Formas de pago"
-                      detail="Efectivo, tarjeta, SINPE, mixto y credito."
+                      detail="Efectivo, tarjeta, SINPE, mixto y crédito."
                     />
                     <SettingRow
                       title="Caja y terminales"
@@ -2025,7 +2025,7 @@ export function AdminDashboard({
                     />
                     <SettingRow
                       title="Permisos"
-                      detail="Administrador, caja, inventario y produccion."
+                      detail="Administrador, caja, inventario y producción."
                     />
                     <div className="pt-2">
                       <Button variant="outline" asChild>
@@ -2048,17 +2048,17 @@ export function AdminDashboard({
 
 function getModuleTitle(module: ModuleKey) {
   const titles: Record<ModuleKey, string> = {
-    overview: 'Centro de administracion',
+    overview: 'Centro de administración',
     pos: 'Punto de venta',
     apartados: 'Apartados',
-    inventory: 'Inventario y catalogo',
-    orders: 'Pedidos y operacion e-commerce',
+    inventory: 'Inventario y catálogo',
+    orders: 'Pedidos y operación e-commerce',
     returns: 'Devoluciones y reembolsos',
-    production: 'Produccion de peceras',
-    customers: 'Clientes y creditos',
-    credits: 'Gestion crediticia',
+    production: 'Producción de peceras',
+    customers: 'Clientes y créditos',
+    credits: 'Gestión crediticia',
     reports: 'Reportes y control',
-    settings: 'Configuracion del sistema',
+    settings: 'Configuración del sistema',
   }
 
   return titles[module]
@@ -2069,14 +2069,14 @@ function getModuleDescription(module: ModuleKey) {
     overview: 'Vista principal del sistema con alertas, prioridades y estado operativo.',
     pos: 'Frontend para caja, carrito del vendedor, descuentos, apartados y pagos.',
     apartados: 'Crear, consultar, cobrar y cancelar apartados; alertas de vencimiento y comprobantes.',
-    inventory: 'Modulo de control de stock, costos, alertas y ajustes manuales.',
+    inventory: 'Módulo de control de stock, costos, alertas y ajustes manuales.',
     orders: 'Seguimiento de pedidos por canal, estados y cumplimiento.',
-    returns: 'Gestiona solicitudes de devolucion y el estado de reembolso.',
-    production: 'Tablero de fabricacion y avances de proyectos personalizados.',
-    customers: 'Panel para perfiles, segmentacion, saldos y seguimiento.',
-    credits: 'Registro, edicion, eliminacion y consulta de creditos para clientes.',
-    reports: 'KPIs y tendencias para decidir rapido.',
-    settings: 'Parametros necesarios para convertir esta demo en sistema real.',
+    returns: 'Gestiona solicitudes de devolución y el estado de reembolso.',
+    production: 'Tablero de fabricación y avances de proyectos personalizados.',
+    customers: 'Panel para perfiles, segmentación, saldos y seguimiento.',
+    credits: 'Registro, edición, eliminación y consulta de créditos para clientes.',
+    reports: 'KPIs y tendencias para decidir rápido.',
+    settings: 'Parámetros necesarios para convertir esta demo en sistema real.',
   }
 
   return descriptions[module]

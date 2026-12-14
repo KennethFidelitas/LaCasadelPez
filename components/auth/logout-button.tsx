@@ -25,7 +25,7 @@ export function LogoutButton() {
   return (
     <Button variant="outline" onClick={handleLogout} disabled={isLoading}>
       {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-      Cerrar sesion
+      Cerrar sesión
     </Button>
   )
 }

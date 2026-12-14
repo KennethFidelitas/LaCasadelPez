@@ -94,7 +94,7 @@ export default async function TiendaPage({ searchParams }: TiendaPageProps) {
           Tienda
         </h1>
         <p className="mt-2 text-muted-foreground">
-          Explora nuestra amplia seleccion de productos para acuarios
+          Explora nuestra amplia selección de productos para acuarios
         </p>
       </div>
 

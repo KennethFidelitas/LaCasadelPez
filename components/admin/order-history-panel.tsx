@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const orderStatusOptions = [
   { value: 'pendiente', label: 'Pendiente' },
   { value: 'confirmado', label: 'Confirmado' },
-  { value: 'procesando', label: 'En preparacion' },
+  { value: 'procesando', label: 'En preparación' },
   { value: 'enviado', label: 'Enviado' },
   { value: 'entregado', label: 'Entregado' },
   { value: 'cancelado', label: 'Cancelado' },
@@ -203,8 +203,8 @@ export function OrderHistoryPanel({
 
       <Card className="rounded-lg">
         <CardHeader>
-          <CardTitle>Analisis rapido</CardTitle>
-          <CardDescription>Resumen inmediato para revisar transacciones y comportamiento del dia.</CardDescription>
+          <CardTitle>Análisis rápido</CardTitle>
+          <CardDescription>Resumen inmediato para revisar transacciones y comportamiento del día.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
           <OrderInsight

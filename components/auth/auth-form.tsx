@@ -170,7 +170,7 @@ export function AuthForm() {
   return (
     <Tabs value={mode} onValueChange={(value) => setMode(value as AuthMode)} className="w-full">
       <TabsList className="grid w-full grid-cols-2">
-        <TabsTrigger value="login">Iniciar sesion</TabsTrigger>
+        <TabsTrigger value="login">Iniciar sesión</TabsTrigger>
         <TabsTrigger value="register">Crear cuenta</TabsTrigger>
       </TabsList>
 
@@ -303,7 +303,7 @@ function PasswordField({
 }) {
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>Contrasena</Label>
+      <Label htmlFor={id}>Contraseña</Label>
       <div className="relative">
         <Input
           id={id}
@@ -322,7 +322,7 @@ function PasswordField({
           onClick={onToggle}
         >
           {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          <span className="sr-only">{showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}</span>
+          <span className="sr-only">{showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}</span>
         </Button>
       </div>
     </div>
