@@ -74,7 +74,7 @@ export function CustomerOrdersSummary({
                   <p className="text-sm text-muted-foreground">
                     {formatDateTime(order.created_at)} · {order.order_items.length} articulo(s) · {formatPrice(Number(order.total ?? 0))}
                   </p>
-                  <p className="text-sm text-muted-foreground">{getArrivalMessage(order.status)}</p>
+                  <p className="text-sm text-muted-foreground">{getArrivalMessage(order.status, order.payment_status)}</p>
                 </div>
                 <Button variant="outline" asChild>
                   <Link href={`/cuenta/pedidos/${order.id}`}>Rastrear pedido</Link>
@@ -133,7 +133,7 @@ export function CustomerOrderTrackingDetail({ order }: { order: CustomerOrder })
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div>
               <CardTitle>Pedido #{order.order_number}</CardTitle>
-              <CardDescription>{getArrivalMessage(order.status)}</CardDescription>
+              <CardDescription>{getArrivalMessage(order.status, order.payment_status)}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge variant={getStatusVariant(order.status)}>{getStatusLabel(order.status)}</Badge>
@@ -274,7 +274,10 @@ function getStatusVariant(status: string): 'default' | 'secondary' | 'outline' |
   return 'default'
 }
 
-function getArrivalMessage(status: string) {
+function getArrivalMessage(status: string, payment: string | null) {
+  if (status === 'pendiente' && payment === 'fallido') {
+    return 'No se pudo validar el pago. Contactá a la tienda para revisar el comprobante de este pedido.'
+  }
   if (status === 'pendiente') return 'Recibimos tu pedido y estamos validando el pago.'
   if (status === 'confirmado') return 'Tu pedido está confirmado y entrará a preparación.'
   if (status === 'procesando' || status === 'en_proceso') return 'Estamos preparando tu pedido para entrega o envío.'

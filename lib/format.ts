@@ -14,7 +14,8 @@ export function formatPrice(price: number): string {
  * Format a date in Spanish
  */
 export function formatDate(date: string | Date): string {
-  return new Intl.DateTimeFormat('es-MX', {
+  return new Intl.DateTimeFormat('es-CR', {
+    timeZone: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? 'UTC' : 'America/Costa_Rica',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -25,7 +26,8 @@ export function formatDate(date: string | Date): string {
  * Format a date with time in Spanish
  */
 export function formatDateTime(date: string | Date): string {
-  return new Intl.DateTimeFormat('es-MX', {
+  return new Intl.DateTimeFormat('es-CR', {
+    timeZone: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? 'UTC' : 'America/Costa_Rica',
     year: 'numeric',
     month: 'long',
     day: 'numeric',

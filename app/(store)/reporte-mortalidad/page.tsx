@@ -50,9 +50,9 @@ export default function ReporteMortalidadPage() {
       `)
       .order('recorded_at', { ascending: false })
 
-    if (desde) query = query.gte('recorded_at', desde + 'T00:00:00-06:00')
+    if (desde) query = query.gte('recorded_at', desde + 'T00:00:00Z')
     if (hasta) {
-      const siguienteDia = new Date(Date.parse(hasta + 'T00:00:00-06:00') + 86_400_000)
+      const siguienteDia = new Date(Date.parse(hasta + 'T00:00:00Z') + 86_400_000)
       query = query.lt('recorded_at', siguienteDia.toISOString())
     }
 
@@ -95,7 +95,7 @@ export default function ReporteMortalidadPage() {
   const handleExportCSV = () => {
     const headers = ['Fecha', 'Especie', 'SKU', 'Cantidad', 'Causa', 'Notas']
     const rows = records.map(r => [
-      new Date(r.recorded_at).toLocaleDateString('es-CR'),
+      new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' }),
       r.animal_name,
       r.sku,
       r.quantity,
@@ -213,7 +213,7 @@ export default function ReporteMortalidadPage() {
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">La Casa del Pez — Reporte de Mortalidad</h2>
                   <p className="text-sm text-slate-500 mt-0.5">
-                    Generado: {new Date().toLocaleDateString('es-CR', { dateStyle: 'full' })}
+                    Generado: {new Date().toLocaleDateString('es-CR', { dateStyle: 'full', timeZone: 'America/Costa_Rica' })}
                     {hasFilters && ' · Filtros aplicados'}
                   </p>
                 </div>
@@ -261,7 +261,7 @@ export default function ReporteMortalidadPage() {
                     {records.map(r => (
                       <tr key={r.id} className="border-b last:border-0 hover:bg-slate-50">
                         <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                          {new Date(r.recorded_at).toLocaleDateString('es-CR')}
+                          {new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' })}
                         </td>
                         <td className="px-4 py-3 font-medium">{r.animal_name}</td>
                         <td className="px-4 py-3 text-slate-500">{r.sku}</td>
