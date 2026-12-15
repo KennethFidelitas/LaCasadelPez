@@ -9,6 +9,9 @@ import { getStoreSettings, buildSocialUrls } from '@/lib/store-settings'
 
 type LayoutProfile = {
   role: 'customer' | 'admin' | 'employee'
+  first_name: string | null
+  last_name: string | null
+  phone: string | null
 }
 
 export default async function StoreLayout({
@@ -22,15 +25,21 @@ export default async function StoreLayout({
   } = await supabase.auth.getUser()
 
   let showAdminLink = false
+  let customer: { name: string; email: string; phone: string } | null = null
 
   if (!authError && user) {
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, first_name, last_name, phone')
       .eq('id', user.id)
       .maybeSingle<LayoutProfile>()
 
     showAdminLink = !profileError && profile?.role === 'admin'
+    customer = {
+      name: [profile?.first_name, profile?.last_name].filter(Boolean).join(' '),
+      email: user.email ?? '',
+      phone: profile?.phone ?? '',
+    }
   }
 
   const settings = await getStoreSettings()
@@ -42,7 +51,7 @@ export default async function StoreLayout({
         <StoreHeader showAdminLink={showAdminLink} isLoggedIn={!authError && !!user} socialUrls={socialUrls} />
         <main className="flex-1">{children}</main>
         <StoreFooter />
-        <CartDrawer />
+        <CartDrawer customer={customer} />
         <StoreAssistant whatsapp={socialUrls.whatsapp} />
         <Toaster richColors position="bottom-right" />
       </div>

@@ -104,7 +104,18 @@ export function fishLimit(fish: Fish, liters: number, selected: FishSelection[])
 
 export const CUSTOM_PECERA_ID = 'custom'
 export const CUSTOM_PRICE_NOTE =
-  'La tienda revisa las medidas y el vidrio, y te contacta para acordar el precio final.'
+  'La tienda revisa las medidas y el vidrio, y te contacta para acordar el precio final y el pago. ' +
+  'Antes de empezar a fabricarla se cobra el 50 %, y el resto al recibirla.'
+
+/** La solicitud a la tienda lleva solo la pecera: lo demás se compra en el carrito. */
+export function customTankOnly(selection: AquariumSelection): AquariumSelection {
+  return { ...selection, filtroId: null, iluminacionId: null, accesorioIds: [], peces: {} }
+}
+
+export function hasCartExtras(selection: AquariumSelection) {
+  return Boolean(selection.filtroId || selection.iluminacionId || selection.accesorioIds.length ||
+    Object.keys(selection.peces).length)
+}
 export const DEFAULT_CUSTOM_DIMENSIONS: CustomPeceraDimensions = { largo: 60, ancho: 35, alto: 35 }
 export const DEFAULT_CUSTOM_GLASS_TYPE: CustomGlassType = 'claro-6mm'
 

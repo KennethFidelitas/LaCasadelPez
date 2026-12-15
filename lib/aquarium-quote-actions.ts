@@ -2,14 +2,15 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { buildAquariumBudget } from '@/components/armaTuPecera/rules'
+import { buildAquariumBudget, hasCartExtras } from '@/components/armaTuPecera/rules'
 import { getAquariumCatalog } from '@/lib/aquarium-catalog'
 import {
   aquariumSelectionSchema,
+  cartCompanionsSchema,
   type AquariumOrderConfig,
   type AquariumQuote,
 } from '@/lib/aquarium-quote'
-import { phoneSchema } from '@/lib/phone-validation'
+import { crMobilePhoneSchema } from '@/lib/phone-validation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
@@ -17,9 +18,9 @@ const requestSchema = z.object({
   id: z.string().uuid(),
   selection: aquariumSelectionSchema,
   expectedTotal: z.number().finite(),
+  cartItems: cartCompanionsSchema.optional(),
   customerName: z.string().trim().min(1, 'Ingresá tu nombre.').max(200),
-  customerEmail: z.string().trim().toLowerCase().email('Ingresá un correo electrónico válido.').max(254),
-  customerPhone: phoneSchema,
+  customerPhone: crMobilePhoneSchema,
   customerNotes: z.string().trim().max(1000, 'Las notas no pueden superar 1000 caracteres.'),
 })
 
@@ -31,11 +32,20 @@ export type SendAquariumQuoteResult =
  * Convierte una pecera a la medida en una orden de producción sin confirmar. Las
  * peceras de catálogo y los kits no pasan por aquí: se compran en el carrito.
  * Los precios se recalculan aquí; del navegador solo se acepta qué se eligió.
+ * Pide sesión iniciada para que el pedido que se crea al confirmarla le aparezca
+ * al cliente en Mis pedidos.
  */
 export async function sendAquariumQuote(input: unknown): Promise<SendAquariumQuoteResult> {
   const parsed = requestSchema.safeParse(input)
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Revisá los datos.' }
-  const { id, selection, expectedTotal, customerName, customerEmail, customerPhone, customerNotes } = parsed.data
+  const { id, selection, expectedTotal, cartItems, customerName, customerPhone, customerNotes } = parsed.data
+
+  const { data: { user } } = await (await createClient()).auth.getUser()
+  if (!user?.email) return { ok: false, message: 'Iniciá sesión para enviar la solicitud a la tienda.' }
+  const customerEmail = user.email.toLowerCase()
+  if (hasCartExtras(selection)) {
+    return { ok: false, message: 'Esta solicitud es de una versión anterior. Quitala y volvé a armar la pecera en Arma tu Pecera.' }
+  }
 
   const catalog = await getAquariumCatalog()
   if (!catalog) return { ok: false, message: 'No pudimos revisar los precios. Intentá de nuevo en unos minutos.' }
@@ -57,7 +67,6 @@ export async function sendAquariumQuote(input: unknown): Promise<SendAquariumQuo
     }
   }
 
-  const { data: { user } } = await (await createClient()).auth.getUser()
   const config: AquariumOrderConfig = {
     source: 'arma_tu_pecera',
     name,
@@ -66,6 +75,7 @@ export async function sendAquariumQuote(input: unknown): Promise<SendAquariumQuo
     customer_notes: customerNotes || null,
     items: components,
     selection,
+    ...(cartItems?.length && { cart_items: cartItems }),
   }
 
   const supabase = createAdminClient()
@@ -73,7 +83,7 @@ export async function sendAquariumQuote(input: unknown): Promise<SendAquariumQuo
     .from('production_orders')
     .insert({
       id, // El id del presupuesto evita duplicar la orden si se reintenta el envío.
-      user_id: user?.id ?? null,
+      user_id: user.id,
       status: 'cotizado',
       payment_status: 'pendiente',
       config,
@@ -89,7 +99,7 @@ export async function sendAquariumQuote(input: unknown): Promise<SendAquariumQuo
       total,
       customer_name: customerName,
       customer_email: customerEmail,
-      customer_phone: customerPhone || null,
+      customer_phone: customerPhone,
     })
     .select('order_number')
     .single()

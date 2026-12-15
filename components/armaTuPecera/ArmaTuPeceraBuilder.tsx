@@ -15,6 +15,7 @@ import { CustomPeceraCard } from './CustomPeceraCard'
 import {
   CUSTOM_PECERA_ID,
   CUSTOM_PRICE_NOTE,
+  customTankOnly,
   DEFAULT_CUSTOM_DIMENSIONS,
   DEFAULT_CUSTOM_GLASS_TYPE,
   accessoryAvailability,
@@ -309,14 +310,22 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
     : null
   const budget = selection ? buildAquariumBudget(selection, catalog) : null
 
-  /** La pecera a la medida se solicita a la tienda; lo demás se compra en el carrito. */
+  /**
+   * La pecera a la medida se solicita a la tienda y lleva solo la pecera. El
+   * filtro, la luz, los accesorios y los peces se compran en el carrito.
+   */
   function handleAddToCart() {
     if (!selection || !budget?.ok) return
-    const { name, dimensions, liters, waterType, components, custom, lines } = budget.budget
+    const { custom, lines } = budget.budget
     if (custom) {
-      addAquariumQuote({ id: crypto.randomUUID(), name, dimensions, liters, waterType, components, selection })
-      toast.success('Solicitud de pecera a la medida añadida al carrito.')
-      return
+      const tankOnly = customTankOnly(selection)
+      const tank = buildAquariumBudget(tankOnly, catalog)
+      if (!tank.ok) return
+      const { name, dimensions, liters, waterType, components } = tank.budget
+      addAquariumQuote({
+        id: crypto.randomUUID(), name, dimensions, liters, waterType, components, selection: tankOnly,
+        cartItems: lines.map(({ item, quantity }) => ({ name: item.name, quantity })),
+      })
     }
 
     const inCart = (id: string) => cartItems.find(item => item.id === id)?.quantity ?? 0
@@ -326,7 +335,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       addItem({ id, type, sku, name, price, image, stock, quantity })
     }
     openCart()
-    toast.success('Tu pecera está en el carrito.')
+    if (!custom) toast.success('Tu pecera está en el carrito.')
+    else if (lines.length) toast.success('La pecera a la medida va como solicitud a la tienda. Lo demás lo pagás en el carrito.')
+    else toast.success('Solicitud de pecera a la medida añadida al carrito.')
     if (isCapped) toast.warning('Ya tenías algunos artículos en el carrito. Revisá las cantidades: no hay más existencias.')
   }
 
@@ -412,7 +423,11 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
               <span>{isCustom ? 'Total estimado' : 'Total del presupuesto'}</span>
               <span>{formatColones(total)}</span>
             </div>
-            {isCustom && <p className="mt-1 text-xs text-muted-foreground">{CUSTOM_PRICE_NOTE}</p>}
+            {isCustom && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                La pecera se envía como solicitud a la tienda y lo demás se paga en el carrito. {CUSTOM_PRICE_NOTE}
+              </p>
+            )}
           </section>
 
           <footer className="text-xs text-muted-foreground">
