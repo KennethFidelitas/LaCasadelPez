@@ -4,6 +4,7 @@
 // RF: Administrador valida comprobantes de pago y cambia estado de la orden
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   CheckCircle, Clock, ExternalLink, Loader2,
   Search, XCircle, ZoomIn,
@@ -68,6 +69,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) {
+  const router = useRouter()
   const [proofs, setProofs] = useState<PaymentProof[]>([])
   const [loading, setLoading] = useState(true)
   const [buscar, setBuscar] = useState('')
@@ -216,7 +218,13 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
           proof={selected}
           adminUserId={adminUserId}
           onClose={() => setSelected(null)}
-          onResolved={() => { setSelected(null); cargar() }}
+          onResolved={() => {
+            setSelected(null)
+            cargar()
+            // El trigger ya cambió el pedido en la BD: pedimos de nuevo los datos del
+            // servidor para que "Historial de ventas" muestre el estado nuevo.
+            router.refresh()
+          }}
         />
       )}
     </div>

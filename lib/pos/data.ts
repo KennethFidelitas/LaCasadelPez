@@ -82,6 +82,8 @@ function mapPaymentMethod(method: string | null | undefined): string {
   if (method === 'tarjeta') return 'Tarjeta'
   if (method === 'mixto') return 'Mixto'
   if (method === 'credito') return 'Credito'
+  if (method === 'sinpe') return 'SINPE Móvil'
+  if (method === 'transferencia') return 'Transferencia'
   return 'No definido'
 }
 
@@ -159,6 +161,29 @@ export async function getSalesDashboardData(): Promise<{
     ? await supabase.from('orders').select(SALE_ORDER_SELECT).in('id', missingOrderIds)
     : { data: [] }
   const allOrders = [...(orders ?? []), ...(deliveredOrders ?? [])]
+
+  // Las ventas online no pasan por caja: el método que eligió el cliente
+  // (SINPE o transferencia) queda en su comprobante de pago.
+  const { data: proofs, error: proofsError } = allOrders.length
+    ? await supabase
+        .from('payment_proofs')
+        .select('order_id, payment_method, created_at')
+        .in('order_id', allOrders.map((order) => order.id))
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+
+  if (proofsError) {
+    throw new Error(proofsError.message)
+  }
+
+  // Vienen del más nuevo al más viejo: nos quedamos con el primero de cada pedido,
+  // así un comprobante reenviado reemplaza al rechazado.
+  const proofMethodByOrderId = new Map<string, string>()
+  for (const proof of proofs ?? []) {
+    if (!proofMethodByOrderId.has(proof.order_id)) {
+      proofMethodByOrderId.set(proof.order_id, proof.payment_method)
+    }
+  }
 
   const { data: orderItems, error: orderItemsError } = await supabase
     .from('order_items')
@@ -244,7 +269,9 @@ export async function getSalesDashboardData(): Promise<{
       status: mapOrderStatus(order.status),
       rawStatus: (order.status ?? 'pendiente') as PosSaleRecord['rawStatus'],
       paymentStatus: mapPaymentStatus(order.payment_status),
-      paymentMethod: mapPaymentMethod(transaction?.payment_method),
+      paymentMethod: mapPaymentMethod(
+        transaction?.payment_method ?? proofMethodByOrderId.get(order.id),
+      ),
       createdAt: deliveredAtByOrderId.get(order.id) ?? order.created_at,
       transactionNumber: transaction?.transaction_number ?? null,
       items: itemsByOrderId.get(order.id) ?? [],
