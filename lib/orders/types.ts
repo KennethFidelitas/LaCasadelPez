@@ -19,4 +19,8 @@ export type CustomerOrder = {
   updated_at: string
   delivered_at: string | null
   order_items: CustomerOrderItem[]
+  /** Pedido de una pecera a la medida, creado al confirmar su orden de producción. */
+  custom_made?: boolean
+  /** Anticipo pagado en esa orden de producción. */
+  deposit_paid?: number | null
 }

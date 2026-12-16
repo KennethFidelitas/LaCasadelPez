@@ -167,21 +167,33 @@ export function OrderHistoryPanel({
                           {order.status}
                         </Badge>
                         <span className="text-xs text-muted-foreground">{order.paymentStatus}</span>
-                        <select
-                          value={order.rawStatus}
-                          disabled={updatingOrderId === order.id}
-                          onChange={(event) =>
-                            handleOrderStatusChange(order, event.target.value as OrderStatusValue)
-                          }
-                          className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-                          aria-label={`Actualizar estado del pedido ${order.orderNumber}`}
-                        >
-                          {orderStatusOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                        {order.productionOrder ? (
+                          <span className="text-xs text-muted-foreground">
+                            Se maneja desde la orden{' '}
+                            <Link
+                              href={`/dashboard/ordenes-produccion/${order.productionOrder.id}`}
+                              className="font-medium text-primary underline underline-offset-2"
+                            >
+                              {order.productionOrder.orderNumber}
+                            </Link>
+                          </span>
+                        ) : (
+                          <select
+                            value={order.rawStatus}
+                            disabled={updatingOrderId === order.id}
+                            onChange={(event) =>
+                              handleOrderStatusChange(order, event.target.value as OrderStatusValue)
+                            }
+                            className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                            aria-label={`Actualizar estado del pedido ${order.orderNumber}`}
+                          >
+                            {orderStatusOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>{formatDateTime(order.createdAt)}</TableCell>

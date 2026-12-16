@@ -200,6 +200,23 @@ export async function updateOrderStatus(input: unknown) {
   const supabase = await createClient()
   await requirePosStaff(supabase)
 
+  // El pedido de una pecera a la medida sigue el estado de su orden de
+  // producción; cambiarlo aquí haría que los dos no coincidan.
+  const { data: production, error: productionError } = await supabase
+    .from('production_orders')
+    .select('order_number')
+    .eq('config->>order_id', payload.orderId)
+    .limit(1)
+    .maybeSingle()
+
+  if (productionError) {
+    throw new Error(productionError.message)
+  }
+
+  if (production) {
+    throw new Error(`Este pedido se maneja desde la orden de producción ${production.order_number}. Cambiá el estado ahí.`)
+  }
+
   const { data: order, error } = await supabase
     .from('orders')
     .update({

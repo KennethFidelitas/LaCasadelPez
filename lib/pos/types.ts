@@ -21,6 +21,8 @@ export interface PosSaleRecord {
   createdAt: string
   transactionNumber: string | null
   items?: PosSaleLineItem[]
+  /** Pedido de una pecera a la medida: su estado se cambia desde esta orden de producción. */
+  productionOrder?: { id: string; orderNumber: string } | null
 }
 
 export interface PosSaleLineItem {

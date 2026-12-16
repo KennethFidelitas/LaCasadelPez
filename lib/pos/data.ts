@@ -128,18 +128,31 @@ export async function getSalesDashboardData(): Promise<{
     throw new Error(transactionsError.message)
   }
 
-  // Una pecera a la medida cuenta como venta el día en que se entrega, no el día
-  // en que se confirmó la orden y se creó su pedido.
-  const { data: deliveredProduction } = await supabase
+  // Pedidos creados al confirmar una orden de producción (pecera a la medida).
+  // Su estado se cambia desde la orden, y cuentan como venta el día en que se
+  // entregan, no el día en que se confirmó la orden y se creó el pedido.
+  const { data: linkedProduction, error: productionError } = await supabase
     .from('production_orders')
-    .select('config, delivered_at, updated_at')
-    .eq('status', 'entregado')
+    .select('id, order_number, status, config, delivered_at, updated_at')
     .not('config->>order_id', 'is', null)
-  const deliveredAtByOrderId = new Map(
-    (deliveredProduction ?? []).map((production) => [
+
+  if (productionError) {
+    throw new Error(productionError.message)
+  }
+
+  const productionByOrderId = new Map(
+    (linkedProduction ?? []).map((production) => [
       String((production.config as { order_id?: string }).order_id),
-      (production.delivered_at ?? production.updated_at) as string,
+      { id: production.id as string, orderNumber: production.order_number as string },
     ]),
+  )
+  const deliveredAtByOrderId = new Map(
+    (linkedProduction ?? [])
+      .filter((production) => production.status === 'entregado')
+      .map((production) => [
+        String((production.config as { order_id?: string }).order_id),
+        (production.delivered_at ?? production.updated_at) as string,
+      ]),
   )
   const missingOrderIds = [...deliveredAtByOrderId.keys()].filter((id) => !(orders ?? []).some((order) => order.id === id))
   const { data: deliveredOrders } = missingOrderIds.length
@@ -235,6 +248,7 @@ export async function getSalesDashboardData(): Promise<{
       createdAt: deliveredAtByOrderId.get(order.id) ?? order.created_at,
       transactionNumber: transaction?.transaction_number ?? null,
       items: itemsByOrderId.get(order.id) ?? [],
+      productionOrder: productionByOrderId.get(order.id) ?? null,
     } satisfies PosSaleRecord
   }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 

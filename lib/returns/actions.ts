@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { PosReturnRequest } from '@/lib/pos/types'
 import type { CustomerReturnRequest } from './types'
-import { getReturnEligibility } from './eligibility'
+import { CUSTOM_MADE_RETURN_MESSAGE, getReturnEligibility } from './eligibility'
 
 const returnReasonSchema = z.enum(['no_satisfecho', 'producto_danado', 'producto_incorrecto', 'otro'])
 const returnStatusSchema = z.enum(['pendiente', 'aprobada', 'rechazada'])
@@ -55,6 +55,18 @@ export async function createReturnRequest(input: unknown) {
     .single()
 
   if (orderError || !order) throw new Error('Pedido no encontrado.')
+
+  // Pedido creado al confirmar una orden de producción (pecera a la medida).
+  const { data: production, error: productionError } = await supabase
+    .from('production_orders')
+    .select('id')
+    .eq('config->>order_id', payload.orderId)
+    .limit(1)
+    .maybeSingle()
+
+  if (productionError) throw new Error('No se pudo revisar si el pedido permite devolución.')
+  if (production) throw new Error(CUSTOM_MADE_RETURN_MESSAGE)
+
   const eligibility = getReturnEligibility(order)
   if (!eligibility.allowed) throw new Error(eligibility.message)
 
