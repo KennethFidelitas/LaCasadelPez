@@ -322,6 +322,19 @@ export function AdminDashboard({
   const [inventorySearch, setInventorySearch] = useState('')
   const [orders, setOrders] = useState(sales)
   const [summary, setSummary] = useState(salesSummary)
+  // Cuando el servidor manda datos nuevos (p. ej. tras router.refresh() al validar un
+  // comprobante), reemplazamos la copia local. Entre una carga y otra, los cambios
+  // locales (venta POS, cambio de estado a mano) siguen funcionando como antes.
+  const [prevSales, setPrevSales] = useState(sales)
+  const [prevSalesSummary, setPrevSalesSummary] = useState(salesSummary)
+  if (sales !== prevSales) {
+    setPrevSales(sales)
+    setOrders(sales)
+  }
+  if (salesSummary !== prevSalesSummary) {
+    setPrevSalesSummary(salesSummary)
+    setSummary(salesSummary)
+  }
   const [topSellingProducts, setTopSellingProducts] = useState<PosTopProduct[]>(topProducts ?? [])
   const [returnRequestsList, setReturnRequestsList] = useState<PosReturnRequest[]>(returnRequests ?? [])
   const [customerRecords, setCustomerRecords] = useState(customers)
