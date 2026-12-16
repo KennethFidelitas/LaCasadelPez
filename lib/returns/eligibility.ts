@@ -2,9 +2,14 @@ const costaRicaDate = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit',
 })
 
-type ReturnableOrder = { status: string; payment_status: string; delivered_at: string | null }
+type ReturnableOrder = { status: string; payment_status: string; delivered_at: string | null; custom_made?: boolean }
+
+export const CUSTOM_MADE_RETURN_MESSAGE = 'Las peceras a la medida no tienen devolución porque se fabrican según tus medidas. Si tiene algún problema, contactá a la tienda.'
 
 export function getReturnEligibility(order: ReturnableOrder, now = Date.now()) {
+  if (order.custom_made) {
+    return { allowed: false as const, contact: true, message: CUSTOM_MADE_RETURN_MESSAGE }
+  }
   if (order.payment_status !== 'pagado') {
     return { allowed: false as const, message: 'Solo podés solicitar devolución de pedidos pagados.' }
   }

@@ -19,10 +19,22 @@ export function ConfiguracionCliente({ config }: { config: unknown }) {
             <span className="tabular-nums">{formatPrice(item.quantity * item.unitPrice)}</span>
           </li>
         ))}
-        {detalle.selection.mode === 'personalizada' && !detalle.selection.filtroId && (
+        {detalle.selection.mode === 'personalizada' && !detalle.selection.filtroId &&
+          !detalle.cart_items?.some((item) => /filtro/i.test(item.name)) && (
           <li className="text-muted-foreground">Filtro: no seleccionado</li>
         )}
       </ul>
+      {!!detalle.cart_items?.length && (
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="font-medium">También eligió, para pagar en el carrito:</p>
+          <ul className="mt-1 list-inside list-disc text-muted-foreground">
+            {detalle.cart_items.map((item, index) => <li key={index}>{item.quantity} × {item.name}</li>)}
+          </ul>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Es un pedido aparte: revisá en Pedidos si lo pagó. Puede retirarlo cuando quiera, sin esperar la pecera.
+          </p>
+        </div>
+      )}
       {detalle.customer_notes && (
         <p className="mt-3 whitespace-pre-wrap border-t border-border pt-3">
           <span className="font-medium">Notas del cliente:</span> {detalle.customer_notes}

@@ -69,7 +69,7 @@ export function CustomerOrdersSummary({
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-mono font-semibold">#{order.order_number}</p>
                     <Badge variant={getStatusVariant(order.status)}>{getStatusLabel(order.status)}</Badge>
-                    <Badge variant="outline">{getPaymentLabel(order.payment_status)}</Badge>
+                    <Badge variant="outline">{getPaymentLabel(order)}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {formatDateTime(order.created_at)} · {order.order_items.length} articulo(s) · {formatPrice(Number(order.total ?? 0))}
@@ -137,7 +137,7 @@ export function CustomerOrderTrackingDetail({ order }: { order: CustomerOrder })
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge variant={getStatusVariant(order.status)}>{getStatusLabel(order.status)}</Badge>
-              <Badge variant="outline">{getPaymentLabel(order.payment_status)}</Badge>
+              <Badge variant="outline">{getPaymentLabel(order)}</Badge>
             </div>
           </div>
         </CardHeader>
@@ -263,8 +263,14 @@ function getStatusLabel(status: string) {
   return statusLabels[status] ?? status
 }
 
-function getPaymentLabel(status: string) {
-  return paymentLabels[status] ?? status
+function getPaymentLabel(order: CustomerOrder) {
+  // Pecera a la medida: el anticipo se paga antes de fabricarla y el saldo al recibirla.
+  if (order.custom_made && order.payment_status === 'pendiente' && order.status !== 'cancelado') {
+    const deposit = Number(order.deposit_paid ?? 0)
+    if (deposit >= Number(order.total ?? 0)) return 'Pagado'
+    if (deposit > 0) return 'Pago parcial'
+  }
+  return paymentLabels[order.payment_status] ?? order.payment_status
 }
 
 function getStatusVariant(status: string): 'default' | 'secondary' | 'outline' | 'destructive' {

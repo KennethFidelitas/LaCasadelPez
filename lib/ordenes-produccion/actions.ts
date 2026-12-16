@@ -7,6 +7,15 @@ import { requireAdminUser, requireStaffUser } from '@/lib/auth/session'
 import type { ProductionOrder } from '@/lib/types'
 import { ordenProduccionSchema } from './schemas'
 import { crearReporteOrdenesProduccion } from './report'
+import {
+  borrarPedido,
+  configDeOrden,
+  crearPedidoDeOrden,
+  ORDEN_PEDIDO_SELECT,
+  pedidoDeOrden,
+  sincronizarPedido,
+  type OrdenParaPedido,
+} from './pedido'
 
 export async function listarOrdenes(params?: {
   status?: string
@@ -83,14 +92,19 @@ export async function actualizarOrden(id: string, input: unknown) {
   const values = ordenProduccionSchema.parse(input)
   const supabase = createAdminClient()
   const { data: current, error: readError } = await supabase.from('production_orders')
-    .select('status').eq('id', id).single()
+    .select('status, delivered_at').eq('id', id).single()
   if (readError || !current) throw new Error('No se encontró la orden de producción.')
   if (current.status === 'cotizado' && !['cotizado', 'cancelado'].includes(values.status)) {
     throw new Error('Un administrador debe confirmar esta orden tras verificar el pago recibido.')
   }
+  const now = new Date().toISOString()
   const { data, error } = await supabase
     .from('production_orders')
-    .update({ ...values, updated_at: new Date().toISOString() })
+    .update({
+      ...values,
+      ...(values.status === 'entregado' && !current.delivered_at && { delivered_at: now }),
+      updated_at: now,
+    })
     .eq('id', id)
     .eq('status', current.status)
     .select()
@@ -98,6 +112,14 @@ export async function actualizarOrden(id: string, input: unknown) {
   if (error) throw new Error(error.message)
   revalidatePath('/dashboard/ordenes-produccion')
   revalidatePath(`/dashboard/ordenes-produccion/${id}`)
+
+  // El pedido del cliente sigue a la orden; al entregarla queda como venta pagada.
+  if (pedidoDeOrden(data.config)) {
+    const ok = await sincronizarPedido(supabase, data as OrdenParaPedido)
+    revalidatePath('/cuenta/pedidos')
+    revalidatePath('/dashboard')
+    if (!ok) throw new Error('La orden se guardó, pero no se pudo actualizar el pedido del cliente. Volvé a guardarla.')
+  }
   return data
 }
 
@@ -109,7 +131,7 @@ export async function confirmarOrdenProduccion(id: string, paymentVerified: bool
 
   const supabase = createAdminClient()
   const { data: order, error: readError } = await supabase.from('production_orders')
-    .select('status, payment_status, deposit_paid, config').eq('id', id).single()
+    .select(`payment_status, ${ORDEN_PEDIDO_SELECT}`).eq('id', id).single()
   if (readError || !order || order.status !== 'cotizado') {
     return { ok: false as const, message: 'La orden ya no está sin confirmar. Actualizá la página.' }
   }
@@ -118,11 +140,21 @@ export async function confirmarOrdenProduccion(id: string, paymentVerified: bool
   }
 
   const confirmedAt = new Date().toISOString()
-  const config = order.config && typeof order.config === 'object' && !Array.isArray(order.config) ? order.config : {}
+  const config = configDeOrden(order.config)
+  // Al confirmarla pasa a ser un pedido, que el cliente ve en Mis pedidos.
+  const existingOrderId = pedidoDeOrden(config)
+  const orderId = existingOrderId ??
+    await crearPedidoDeOrden(supabase, { ...(order as OrdenParaPedido), status: 'confirmado' })
+  if (!orderId) return { ok: false as const, message: 'No se pudo crear el pedido de la orden. Intentá de nuevo.' }
+
   let update = supabase.from('production_orders')
     .update({
       status: 'confirmado',
-      config: { ...config, payment_verification: { admin_id: user.id, verified_at: confirmedAt } },
+      config: {
+        ...config,
+        order_id: orderId,
+        payment_verification: { admin_id: user.id, verified_at: confirmedAt },
+      },
       updated_at: confirmedAt,
     })
     .eq('id', id)
@@ -131,7 +163,14 @@ export async function confirmarOrdenProduccion(id: string, paymentVerified: bool
   if (order.payment_status === 'anticipo') update = update.eq('deposit_paid', order.deposit_paid)
   const { data, error } = await update.select('id').maybeSingle()
 
-  if (error || !data) return { ok: false as const, message: 'No se pudo confirmar la orden. Actualizá la página.' }
+  if (error || !data) {
+    if (!existingOrderId) await borrarPedido(supabase, orderId)
+    return { ok: false as const, message: 'No se pudo confirmar la orden. Actualizá la página.' }
+  }
+  if (existingOrderId) {
+    await sincronizarPedido(supabase, { ...(order as OrdenParaPedido), status: 'confirmado', config: { order_id: orderId } })
+  }
+  revalidatePath('/cuenta/pedidos')
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/ordenes-produccion')
   revalidatePath(`/dashboard/ordenes-produccion/${id}`)
@@ -142,6 +181,10 @@ export async function confirmarOrdenProduccion(id: string, paymentVerified: bool
 export async function eliminarOrden(id: string) {
   await requireStaffUser('/dashboard/ordenes-produccion')
   const supabase = createAdminClient()
+  const { data: orden } = await supabase.from('production_orders').select('config').eq('id', id).maybeSingle()
+  if (pedidoDeOrden(orden?.config)) {
+    throw new Error('Esta orden ya es un pedido del cliente. Cambiá su estado a Cancelado en vez de eliminarla.')
+  }
   const { error } = await supabase
     .from('production_orders')
     .delete()

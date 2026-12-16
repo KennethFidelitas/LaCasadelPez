@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/forms/textarea'
 import { useCart } from '@/lib/cart-context'
 import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB } from '@/lib/orders/payment-proof'
 import { formatPrice } from '@/lib/format'
-import { AquariumQuoteCard } from '@/components/store/aquarium-quote-card'
+import { AquariumQuoteCard, type QuoteCustomer } from '@/components/store/aquarium-quote-card'
 
 type Step = 'cart' | 'payment' | 'success'
 type PaymentMethod = 'sinpe' | 'transferencia'
@@ -42,7 +42,7 @@ const STORE_BANK_INFO = {
   },
 }
 
-export function CartDrawer() {
+export function CartDrawer({ customer }: { customer: QuoteCustomer | null }) {
   const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart, aquariumQuotes, totalItems } = useCart()
 
   const [step, setStep] = useState<Step>('cart')
@@ -183,7 +183,7 @@ export function CartDrawer() {
               {aquariumQuotes.length > 0 && (
                 <section className="mb-4 space-y-3" aria-label="Presupuestos de pecera">
                   {aquariumQuotes.map((quote) => (
-                    <AquariumQuoteCard key={quote.id} quote={quote} onSent={setSentQuoteNumber} />
+                    <AquariumQuoteCard key={quote.id} quote={quote} onSent={setSentQuoteNumber} customer={customer} />
                   ))}
                 </section>
               )}

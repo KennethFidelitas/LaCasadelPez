@@ -181,7 +181,7 @@ export function ResumenSidebar({
               </div>
               <p className="mt-1 text-xs text-foreground/60">
                 {isCustom
-                  ? `${CUSTOM_PRICE_NOTE} Después pagás el 50% y el resto al recibirla.`
+                  ? `La pecera se envía como solicitud a la tienda y lo demás se paga completo en el carrito. ${CUSTOM_PRICE_NOTE}`
                   : 'Se paga completo en el carrito.'}
               </p>
             </div>

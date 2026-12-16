@@ -96,6 +96,8 @@ function isSameLocalDay(dateValue: string): boolean {
   )
 }
 
+const SALE_ORDER_SELECT = 'id, order_number, user_id, customer_email, total, status, payment_status, source, created_at, notes, profile:profiles(email, first_name, last_name)'
+
 export async function getSalesDashboardData(): Promise<{
   sales: PosSaleRecord[]
   summary: PosSalesSummary
@@ -108,7 +110,7 @@ export async function getSalesDashboardData(): Promise<{
     await Promise.all([
       supabase
         .from('orders')
-        .select('id, order_number, user_id, customer_email, total, status, payment_status, source, created_at, notes, profile:profiles(email, first_name, last_name)')
+        .select(SALE_ORDER_SELECT)
         .order('created_at', { ascending: false })
         .limit(50),
       supabase
@@ -125,6 +127,38 @@ export async function getSalesDashboardData(): Promise<{
   if (transactionsError) {
     throw new Error(transactionsError.message)
   }
+
+  // Pedidos creados al confirmar una orden de producción (pecera a la medida).
+  // Su estado se cambia desde la orden, y cuentan como venta el día en que se
+  // entregan, no el día en que se confirmó la orden y se creó el pedido.
+  const { data: linkedProduction, error: productionError } = await supabase
+    .from('production_orders')
+    .select('id, order_number, status, config, delivered_at, updated_at')
+    .not('config->>order_id', 'is', null)
+
+  if (productionError) {
+    throw new Error(productionError.message)
+  }
+
+  const productionByOrderId = new Map(
+    (linkedProduction ?? []).map((production) => [
+      String((production.config as { order_id?: string }).order_id),
+      { id: production.id as string, orderNumber: production.order_number as string },
+    ]),
+  )
+  const deliveredAtByOrderId = new Map(
+    (linkedProduction ?? [])
+      .filter((production) => production.status === 'entregado')
+      .map((production) => [
+        String((production.config as { order_id?: string }).order_id),
+        (production.delivered_at ?? production.updated_at) as string,
+      ]),
+  )
+  const missingOrderIds = [...deliveredAtByOrderId.keys()].filter((id) => !(orders ?? []).some((order) => order.id === id))
+  const { data: deliveredOrders } = missingOrderIds.length
+    ? await supabase.from('orders').select(SALE_ORDER_SELECT).in('id', missingOrderIds)
+    : { data: [] }
+  const allOrders = [...(orders ?? []), ...(deliveredOrders ?? [])]
 
   const { data: orderItems, error: orderItemsError } = await supabase
     .from('order_items')
@@ -186,7 +220,7 @@ export async function getSalesDashboardData(): Promise<{
     .sort((a, b) => b.soldQuantity - a.soldQuantity)
     .slice(0, 8)
 
-  const sales = (orders ?? []).map((order) => {
+  const sales = allOrders.map((order) => {
     const transaction = transactionByOrderId.get(order.id)
     const channel = mapOrderChannel(order.source)
     const profile = Array.isArray(order.profile) ? order.profile[0] : order.profile
@@ -211,11 +245,12 @@ export async function getSalesDashboardData(): Promise<{
       rawStatus: (order.status ?? 'pendiente') as PosSaleRecord['rawStatus'],
       paymentStatus: mapPaymentStatus(order.payment_status),
       paymentMethod: mapPaymentMethod(transaction?.payment_method),
-      createdAt: order.created_at,
+      createdAt: deliveredAtByOrderId.get(order.id) ?? order.created_at,
       transactionNumber: transaction?.transaction_number ?? null,
       items: itemsByOrderId.get(order.id) ?? [],
+      productionOrder: productionByOrderId.get(order.id) ?? null,
     } satisfies PosSaleRecord
-  })
+  }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
   const returnRequests = ((orders ?? [])
     .filter(

@@ -25,6 +25,13 @@ const quoteComponentSchema = z.object({
   unitPrice: z.number().finite().nonnegative(),
 })
 
+/** Lo que el cliente se llevó en el carrito junto con la pecera a la medida. */
+const cartCompanionSchema = z.object({
+  name: z.string().min(1).max(200),
+  quantity: z.number().int().positive().max(1000),
+})
+export const cartCompanionsSchema = z.array(cartCompanionSchema).max(60)
+
 const aquariumQuoteSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -34,6 +41,7 @@ const aquariumQuoteSchema = z.object({
   components: z.array(quoteComponentSchema).min(1),
   // Los presupuestos guardados antes de poder enviarse a la tienda no la traen.
   selection: aquariumSelectionSchema.optional(),
+  cartItems: cartCompanionsSchema.optional(),
 })
 
 export type AquariumQuote = z.infer<typeof aquariumQuoteSchema>
@@ -64,6 +72,10 @@ const aquariumOrderConfigSchema = z.object({
   customer_notes: z.string().nullable(),
   items: z.array(quoteComponentSchema),
   selection: aquariumSelectionSchema,
+  // Se pagan en el carrito; la tienda los entrega junto con la pecera.
+  cart_items: cartCompanionsSchema.optional(),
+  // Pedido que se crea al confirmar la orden.
+  order_id: z.string().uuid().optional(),
 })
 
 export type AquariumOrderConfig = z.infer<typeof aquariumOrderConfigSchema>
