@@ -1,14 +1,18 @@
 // app/api/orders/route.ts
 // RF: Pagar pedido con transferencia/SINPE — crea la orden y sube el comprobante
 
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { descontarStock, devolverStock, StockInsuficienteError } from '@/lib/inventario/stock-pedidos'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/email'
 import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB } from '@/lib/orders/payment-proof'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const STOCK_CHANGED_MESSAGE =
+  'Cambió el precio o la disponibilidad de un artículo. Volvé al catálogo para actualizar el carrito.'
 const checkoutItemsSchema = z.array(z.object({
   id: z.string().uuid(),
   type: z.enum(['product', 'animal']),
@@ -114,9 +118,7 @@ export async function POST(request: Request) {
       const quantity = (quantities.get(key) ?? 0) + requested.quantity
       quantities.set(key, quantity)
       if (!item || item.stock < quantity || item.price !== requested.price) {
-        return NextResponse.json({
-          error: 'Cambió el precio o la disponibilidad de un artículo. Volvé al catálogo para actualizar el carrito.',
-        }, { status: 409 })
+        return NextResponse.json({ error: STOCK_CHANGED_MESSAGE }, { status: 409 })
       }
       items.push({ ...item, quantity: requested.quantity })
     }
@@ -150,7 +152,16 @@ export async function POST(request: Request) {
     }
 
     const orderId = order.id
+    let stockDiscounted = false
     async function removeIncompleteOrder() {
+      // Si ya se restó el stock, se devuelve antes de borrar el pedido (y sus líneas).
+      if (stockDiscounted) {
+        try {
+          await devolverStock(supabase, orderId)
+        } catch (stockError) {
+          console.error('Error returning stock of incomplete order:', stockError)
+        }
+      }
       const { error } = await supabase.from('orders').delete().eq('id', orderId)
       if (error) console.error('Error removing incomplete order:', error)
     }
@@ -172,6 +183,20 @@ export async function POST(request: Request) {
       console.error('Error inserting order_items:', itemsError)
       await removeIncompleteOrder()
       return NextResponse.json({ error: 'No se pudieron guardar los artículos del pedido. Intentá de nuevo.' }, { status: 500 })
+    }
+
+    // ── Reservar el stock: baja al crear el pedido, mientras se revisa el pago ──
+    try {
+      await descontarStock(supabase, orderItems)
+      stockDiscounted = true
+    } catch (stockError) {
+      // descontarStock ya devolvió lo que alcanzó a restar.
+      await removeIncompleteOrder()
+      if (stockError instanceof StockInsuficienteError) {
+        return NextResponse.json({ error: STOCK_CHANGED_MESSAGE }, { status: 409 })
+      }
+      console.error('Error discounting stock:', stockError)
+      return NextResponse.json({ error: 'No se pudo reservar el stock del pedido. Intentá de nuevo.' }, { status: 500 })
     }
 
     // ── Subir imagen a Supabase Storage ──────────────────────────────────
@@ -218,6 +243,13 @@ export async function POST(request: Request) {
       await removeIncompleteOrder()
       return NextResponse.json({ error: 'No se pudo registrar el comprobante de pago. Intentá de nuevo.' }, { status: 500 })
     }
+
+    // El stock cambió: las páginas que lo muestran se vuelven a generar.
+    revalidatePath('/tienda', 'layout')
+    revalidatePath('/peces', 'layout')
+    revalidatePath('/inventario', 'layout')
+    revalidatePath('/admin')
+    revalidatePath('/dashboard')
 
     const itemRows = items.map(item => `
       <tr>

@@ -749,6 +749,9 @@ export function AdminDashboard({
   ) {
     const previousStatus = orders.find((order) => order.id === orderId)?.rawStatus ?? null
 
+    // Al cancelar, el stock vuelve al inventario: se recarga la lista de Inventario.
+    if (rawStatus === 'cancelado') void cargarInventario()
+
     setOrders((current) =>
       current.map((order) =>
         order.id === orderId ? { ...order, rawStatus, status } : order,
