@@ -159,7 +159,7 @@ export default function ImprimirVentaPage() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="rounded-lg border border-red-200 bg-red-50 p-6">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <AlertCircle className="h-5 w-5 text-red-600" />
 
             <div>
@@ -188,7 +188,7 @@ export default function ImprimirVentaPage() {
   return (
     <>
       {/* Botones - solo visible en pantalla */}
-      <div className="sticky top-0 z-10 flex gap-2 bg-white p-4 shadow print:hidden">
+      <div className="sticky top-0 z-10 flex flex-wrap gap-2 bg-white p-4 shadow print:hidden">
         <Button variant="outline" onClick={() => router.back()}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Volver
@@ -212,7 +212,7 @@ export default function ImprimirVentaPage() {
         </div>
 
         {/* Info básica */}
-        <div className="mb-6 grid grid-cols-2 gap-4 text-sm">
+        <div className="mb-6 grid sm:grid-cols-2 print:grid-cols-2 gap-4 text-sm">
           <div>
             <p className="text-slate-600">Nº Transacción</p>
             <p className="font-semibold">
@@ -261,39 +261,41 @@ export default function ImprimirVentaPage() {
 
         {/* Tabla de items */}
         <div className="mb-6">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b-2">
-                <th className="pb-2 text-left">Producto</th>
-                <th className="pb-2 text-center">Cantidad</th>
-                <th className="pb-2 text-right">Precio</th>
-                <th className="pb-2 text-right">Subtotal</th>
-              </tr>
-            </thead>
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b-2">
+                  <th className="pb-2 text-left">Producto</th>
+                  <th className="pb-2 text-center">Cantidad</th>
+                  <th className="pb-2 text-right">Precio</th>
+                  <th className="pb-2 text-right">Subtotal</th>
+                </tr>
+              </thead>
 
-            <tbody>
-              {items.length > 0 ? (
-                items.map((item, idx) => (
-                  <tr key={idx} className="border-b">
-                    <td className="py-2">{item.name || "-"}</td>
-                    <td className="py-2 text-center">{item.quantity || 0}</td>
-                    <td className="py-2 text-right">
-                      {formatMoney(item.unit_price ?? item.price ?? 0)}
-                    </td>
-                    <td className="py-2 text-right">
-                      {formatMoney(item.total ?? item.total_price ?? item.subtotal ?? 0)}
+              <tbody>
+                {items.length > 0 ? (
+                  items.map((item, idx) => (
+                    <tr key={idx} className="border-b">
+                      <td className="py-2">{item.name || "-"}</td>
+                      <td className="py-2 text-center">{item.quantity || 0}</td>
+                      <td className="py-2 text-right">
+                        {formatMoney(item.unit_price ?? item.price ?? 0)}
+                      </td>
+                      <td className="py-2 text-right">
+                        {formatMoney(item.total ?? item.total_price ?? item.subtotal ?? 0)}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="py-4 text-center text-slate-500">
+                      Sin items
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={4} className="py-4 text-center text-slate-500">
-                    Sin items
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Totales */}

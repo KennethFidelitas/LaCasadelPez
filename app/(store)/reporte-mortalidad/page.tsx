@@ -1,5 +1,7 @@
 'use client'
 
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Printer, Download, Filter, X } from 'lucide-react'
@@ -39,7 +41,9 @@ export default function ReporteMortalidadPage() {
   const printRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
 
+  const latestRequest = useRef(0)
   const load = useCallback(async () => {
+    const request = ++latestRequest.current
     if (invalidRange) { setRecords([]); setLoading(false); return }
     setLoading(true)
     let query = supabase
@@ -56,8 +60,9 @@ export default function ReporteMortalidadPage() {
       query = query.lt('recorded_at', siguienteDia.toISOString())
     }
 
-    const { data, error } = await query
+    const { data, error } = await readAll(query)
 
+    if (request !== latestRequest.current) return
     if (!error && data) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let rows: Record_[] = data.map((r: any) => ({
@@ -112,6 +117,7 @@ export default function ReporteMortalidadPage() {
     URL.revokeObjectURL(url)
   }
 
+  const results = usePagination(records, JSON.stringify([desde, hasta, speciesFilter, reasonFilter]))
   return (
     <>
       {/* Print styles */}
@@ -224,7 +230,7 @@ export default function ReporteMortalidadPage() {
               </div>
 
               {/* Resumen */}
-              <div className="mt-4 grid grid-cols-3 gap-4">
+              <div className="mt-4 grid gap-4 sm:grid-cols-3 print:grid-cols-3">
                 {[
                   { label: 'Registros', value: records.length },
                   { label: 'Especies afectadas', value: new Set(records.map(r => r.animal_name)).size },
@@ -238,6 +244,7 @@ export default function ReporteMortalidadPage() {
               </div>
             </div>
 
+            {results.top}
             {loading ? (
               <div className="py-16 text-center text-sm text-slate-400">Cargando…</div>
             ) : records.length === 0 ? (
@@ -258,7 +265,7 @@ export default function ReporteMortalidadPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {records.map(r => (
+                    {results.rows.map(r => (
                       <tr key={r.id} className="border-b last:border-0 hover:bg-slate-50">
                         <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
                           {new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' })}
@@ -289,6 +296,7 @@ export default function ReporteMortalidadPage() {
                 </table>
               </div>
             )}
+            {results.controls}
           </div>
         </div>
       </main>

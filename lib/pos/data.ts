@@ -1,8 +1,9 @@
+import { readAll } from '@/lib/supabase/read-all'
 import 'server-only'
 
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
-import type { PosCatalogProduct, PosReturnRequest, PosSaleRecord, PosSalesSummary, PosTopProduct } from './types'
+import type { PosCatalogProduct, PosSaleRecord, PosSalesSummary, PosTopProduct } from './types'
 
 export async function getPosCatalog(): Promise<PosCatalogProduct[]> {
   const supabase = createClient(
@@ -12,15 +13,15 @@ export async function getPosCatalog(): Promise<PosCatalogProduct[]> {
 
   const [{ data: products, error: productsError }, { data: inventories, error: inventoriesError }] =
     await Promise.all([
-      supabase
+      readAll(supabase
         .from('products')
         .select('id, name, sku, price, category:categories(name)')
         .eq('is_active', true)
-        .order('name', { ascending: true }),
-      supabase
+        .order('name', { ascending: true })),
+      readAll(supabase
         .from('inventory')
         .select('product_id, quantity')
-        .not('product_id', 'is', null),
+        .not('product_id', 'is', null)),
     ])
 
   if (productsError) {
@@ -104,22 +105,19 @@ export async function getSalesDashboardData(): Promise<{
   sales: PosSaleRecord[]
   summary: PosSalesSummary
   topProducts: PosTopProduct[]
-  returnRequests: PosReturnRequest[]
 }> {
   const supabase = await createServerClient()
 
   const [{ data: orders, error: ordersError }, { data: transactions, error: transactionsError }] =
     await Promise.all([
-      supabase
+      readAll(supabase
         .from('orders')
         .select(SALE_ORDER_SELECT)
-        .order('created_at', { ascending: false })
-        .limit(50),
-      supabase
+        .order('created_at', { ascending: false })),
+      readAll(supabase
         .from('pos_transactions')
         .select('order_id, customer_name, payment_method, transaction_number')
-        .order('created_at', { ascending: false })
-        .limit(50),
+        .order('created_at', { ascending: false })),
     ])
 
   if (ordersError) {
@@ -133,10 +131,10 @@ export async function getSalesDashboardData(): Promise<{
   // Pedidos creados al confirmar una orden de producción (pecera a la medida).
   // Su estado se cambia desde la orden, y cuentan como venta el día en que se
   // entregan, no el día en que se confirmó la orden y se creó el pedido.
-  const { data: linkedProduction, error: productionError } = await supabase
+  const { data: linkedProduction, error: productionError } = await readAll(supabase
     .from('production_orders')
     .select('id, order_number, status, config, delivered_at, updated_at')
-    .not('config->>order_id', 'is', null)
+    .not('config->>order_id', 'is', null))
 
   if (productionError) {
     throw new Error(productionError.message)
@@ -156,21 +154,12 @@ export async function getSalesDashboardData(): Promise<{
         (production.delivered_at ?? production.updated_at) as string,
       ]),
   )
-  const missingOrderIds = [...deliveredAtByOrderId.keys()].filter((id) => !(orders ?? []).some((order) => order.id === id))
-  const { data: deliveredOrders } = missingOrderIds.length
-    ? await supabase.from('orders').select(SALE_ORDER_SELECT).in('id', missingOrderIds)
-    : { data: [] }
-  const allOrders = [...(orders ?? []), ...(deliveredOrders ?? [])]
+  const allOrders = orders ?? []
 
-  // Las ventas online no pasan por caja: el método que eligió el cliente
-  // (SINPE o transferencia) queda en su comprobante de pago.
-  const { data: proofs, error: proofsError } = allOrders.length
-    ? await supabase
-        .from('payment_proofs')
-        .select('order_id, payment_method, created_at')
-        .in('order_id', allOrders.map((order) => order.id))
-        .order('created_at', { ascending: false })
-    : { data: [], error: null }
+  const { data: proofs, error: proofsError } = await readAll(supabase
+    .from('payment_proofs')
+    .select('order_id, payment_method, created_at')
+    .order('created_at', { ascending: false }))
 
   if (proofsError) {
     throw new Error(proofsError.message)
@@ -185,9 +174,9 @@ export async function getSalesDashboardData(): Promise<{
     }
   }
 
-  const { data: orderItems, error: orderItemsError } = await supabase
+  const { data: orderItems, error: orderItemsError } = await readAll(supabase
     .from('order_items')
-    .select('id, order_id, product_id, name, sku, quantity, unit_price, total')
+    .select('id, order_id, product_id, name, sku, quantity, unit_price, total'))
 
   if (orderItemsError) {
     throw new Error(orderItemsError.message)
@@ -279,40 +268,6 @@ export async function getSalesDashboardData(): Promise<{
     } satisfies PosSaleRecord
   }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
-  const returnRequests = ((orders ?? [])
-    .filter(
-      (order) =>
-        order.status === 'cancelado' ||
-        order.status === 'reembolsado' ||
-        order.payment_status === 'reembolsado',
-    )
-    .map((order) => {
-      const transaction = transactionByOrderId.get(order.id)
-      const channel = mapOrderChannel(order.source)
-      const requestStatus: PosReturnRequest['requestStatus'] =
-        order.payment_status === 'reembolsado' || order.status === 'reembolsado'
-          ? 'Aprobada'
-          : 'Pendiente'
-
-      return {
-        id: order.id,
-        orderId: order.id,
-        orderNumber: order.order_number,
-        customer:
-          transaction?.customer_name ||
-          (channel === 'POS'
-            ? 'Cliente de mostrador'
-            : channel === 'Telefono'
-              ? 'Pedido telefónico'
-              : 'Cliente tienda en linea'),
-        requestedAt: order.created_at,
-        requestStatus: requestStatus as PosReturnRequest['requestStatus'],
-        paymentStatus: mapPaymentStatus(order.payment_status),
-        refundAmount: Number(order.total ?? 0),
-        notes: order.notes ?? null,
-      }
-    })) as PosReturnRequest[]
-
   const todaysSales = sales.filter(
     // Una venta fiada en caja es una venta del día aunque su pago siga pendiente en Créditos.
     (sale) => isSameLocalDay(sale.createdAt) && sale.status !== 'Cancelado' &&
@@ -336,6 +291,5 @@ export async function getSalesDashboardData(): Promise<{
       pendingOrders,
     },
     topProducts,
-    returnRequests,
   }
 }

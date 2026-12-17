@@ -30,7 +30,7 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
       <div className="print-page mx-auto max-w-3xl px-6 py-8 text-sm text-foreground">
 
         {/* ── Encabezado del documento ─────────────────────── */}
-        <div className="mb-8 flex items-start justify-between">
+        <div className="mb-8 flex flex-wrap items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">La Casa del Pez</h1>
             <p className="text-muted-foreground">Acuarios y Peces Tropicales</p>
@@ -51,7 +51,7 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Datos del cliente
           </h2>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+          <div className="grid sm:grid-cols-2 print:grid-cols-2 gap-x-6 gap-y-1">
             <Fila label="Nombre" value={orden.customer_name ?? '—'} />
             <Fila label="Teléfono" value={orden.customer_phone ?? '—'} />
             <Fila label="Email" value={orden.customer_email ?? '—'} />
@@ -63,7 +63,7 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Especificaciones de la pecera
           </h2>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+          <div className="grid sm:grid-cols-2 print:grid-cols-2 gap-x-6 gap-y-1">
             <Fila
               label="Dimensiones (An × Al × F)"
               value={
@@ -91,7 +91,7 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Estado
           </h2>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+          <div className="grid sm:grid-cols-2 print:grid-cols-2 gap-x-6 gap-y-1">
             <Fila label="Estado de producción" value={STATUS_LABELS[orden.status]} />
             <Fila label="Estado de pago" value={PAYMENT_LABELS[orden.payment_status]} />
             {orden.started_at && (
@@ -111,38 +111,40 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Desglose de precios
           </h2>
-          <table className="w-full border-collapse text-sm">
-            <tbody>
-              <FilaPrecio label="Materiales" valor={orden.materials_cost} />
-              <FilaPrecio label="Mano de obra" valor={orden.labor_cost} />
-              <FilaPrecio label="Accesorios" valor={orden.accessories_cost} />
-              <tr>
-                <td colSpan={2}>
-                  <hr className="my-1 border-border" />
-                </td>
-              </tr>
-              <FilaPrecio label="Subtotal" valor={orden.subtotal} />
-              {orden.discount > 0 && (
-                <FilaPrecio label="Descuento" valor={-orden.discount} className="text-destructive" />
-              )}
-              <FilaPrecio
-                label="Total"
-                valor={orden.total}
-                className="border-t border-border pt-1 font-bold text-base"
-              />
-              <tr>
-                <td colSpan={2}>
-                  <hr className="my-1 border-border" />
-                </td>
-              </tr>
-              <FilaPrecio label="Anticipo recibido" valor={orden.deposit_paid} className="text-green-700" />
-              <FilaPrecio
-                label="Saldo pendiente"
-                valor={pendientePago}
-                className={pendientePago > 0 ? 'font-semibold' : 'text-muted-foreground'}
-              />
-            </tbody>
-          </table>
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full border-collapse text-sm">
+              <tbody>
+                <FilaPrecio label="Materiales" valor={orden.materials_cost} />
+                <FilaPrecio label="Mano de obra" valor={orden.labor_cost} />
+                <FilaPrecio label="Accesorios" valor={orden.accessories_cost} />
+                <tr>
+                  <td colSpan={2}>
+                    <hr className="my-1 border-border" />
+                  </td>
+                </tr>
+                <FilaPrecio label="Subtotal" valor={orden.subtotal} />
+                {orden.discount > 0 && (
+                  <FilaPrecio label="Descuento" valor={-orden.discount} className="text-destructive" />
+                )}
+                <FilaPrecio
+                  label="Total"
+                  valor={orden.total}
+                  className="border-t border-border pt-1 font-bold text-base"
+                />
+                <tr>
+                  <td colSpan={2}>
+                    <hr className="my-1 border-border" />
+                  </td>
+                </tr>
+                <FilaPrecio label="Anticipo recibido" valor={orden.deposit_paid} className="text-green-700" />
+                <FilaPrecio
+                  label="Saldo pendiente"
+                  valor={pendientePago}
+                  className={pendientePago > 0 ? 'font-semibold' : 'text-muted-foreground'}
+                />
+              </tbody>
+            </table>
+          </div>
         </section>
 
         {/* ── Notas para el cliente ─────────────────────────── */}
@@ -164,7 +166,7 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
         </p>
 
         {/* Firma */}
-        <div className="mt-12 grid grid-cols-2 gap-12 print:mt-16">
+        <div className="mt-12 grid sm:grid-cols-2 print:grid-cols-2 gap-12 print:mt-16">
           <div className="border-t border-foreground pt-2 text-center text-xs text-muted-foreground">
             Firma del cliente
           </div>
@@ -179,8 +181,8 @@ export function VistaImpresion({ orden }: VistaImpresionProps) {
 
 function Fila({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex gap-1 py-0.5">
-      <span className="min-w-[160px] font-medium text-muted-foreground">{label}:</span>
+    <div className="flex flex-wrap gap-1 py-0.5 [overflow-wrap:anywhere]">
+      <span className="sm:min-w-[160px] font-medium text-muted-foreground">{label}:</span>
       <span>{value}</span>
     </div>
   )

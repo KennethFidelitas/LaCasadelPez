@@ -1,5 +1,6 @@
 'use server'
 
+import { readAll } from '@/lib/supabase/read-all'
 import { readPosSettings } from '@/lib/pos/settings-store'
 import { activeBorrowers } from '@/lib/customers/credit-access'
 
@@ -90,15 +91,15 @@ export async function getCreditManagementData(): Promise<CreditManagementData> {
 
   const [{ data: creditRows, error: creditsError }, { data: profileRows, error: profilesError }] =
     await Promise.all([
-      supabase
+      readAll(supabase
         .from('credits')
         .select('id, user_id, amount, balance, description, issued_by, expires_at, created_at')
-        .order('created_at', { ascending: false }),
-      supabase
+        .order('created_at', { ascending: false })),
+      readAll(supabase
         .from('profiles')
         .select('id, email, first_name, last_name, role')
         .eq('role', 'customer')
-        .order('first_name', { ascending: true }),
+        .order('first_name', { ascending: true })),
     ])
 
   if (creditsError) throw new Error(creditsError.message)

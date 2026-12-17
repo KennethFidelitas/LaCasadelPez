@@ -1,3 +1,6 @@
+'use client'
+
+import { usePagination } from '@/components/admin/use-pagination'
 import Link from 'next/link'
 import type { ComponentType } from 'react'
 import { CheckCircle2, ClipboardList, Factory, Wallet } from 'lucide-react'
@@ -98,8 +101,9 @@ function OrdenResumen({ orden }: { orden: OrdenProduccionPlan }) {
 export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionProps) {
   const { resumen } = reporte
 
+  const plan = usePagination(reporte.planProduccion)
   return (
-    <div className="grid gap-6">
+    <div className="production-report grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <p className="text-sm text-muted-foreground">
           Generado el {formatDate(reporte.generadoEn)}
@@ -148,6 +152,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {plan.top}
             <div className="rounded-lg border">
               <Table>
                 <TableHeader>
@@ -163,7 +168,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
                   {reporte.planProduccion.length === 0 ? (
                     <EmptyRow colSpan={5} message="No hay órdenes confirmadas o en producción." />
                   ) : (
-                    reporte.planProduccion.map((orden) => (
+                    plan.rows.map((orden) => (
                       <TableRow key={orden.id}>
                         <TableCell>
                           <OrdenResumen orden={orden} />
@@ -189,6 +194,7 @@ export function ReporteOrdenesProduccion({ reporte }: ReporteOrdenesProduccionPr
                 </TableBody>
               </Table>
             </div>
+            {plan.controls}
           </CardContent>
         </Card>
 
@@ -269,8 +275,10 @@ function MiniOrdenTable({
   secondaryColumn: string
   renderSecondary: (orden: OrdenProduccionPlan) => string
 }) {
+  const results = usePagination(ordenes)
   return (
     <div className="rounded-lg border">
+      {results.top}
       <Table>
         <TableHeader>
           <TableRow>
@@ -283,7 +291,7 @@ function MiniOrdenTable({
           {ordenes.length === 0 ? (
             <EmptyRow colSpan={3} message={emptyMessage} />
           ) : (
-            ordenes.map((orden) => (
+            results.rows.map((orden) => (
               <TableRow key={orden.id}>
                 <TableCell>
                   <OrdenResumen orden={orden} />
@@ -299,6 +307,7 @@ function MiniOrdenTable({
           )}
         </TableBody>
       </Table>
+      {results.controls}
     </div>
   )
 }

@@ -109,7 +109,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
   return (
     <>
       <div className="print:hidden sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="mx-auto flex flex-wrap max-w-4xl items-center justify-between px-4 py-3 sm:px-6">
           <Button variant="ghost" size="sm" asChild>
             <Link href="/admin?modulo=orders">
               <ArrowLeft className="h-4 w-4" />
@@ -133,7 +133,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
       `}</style>
 
       <main className="print-page mx-auto max-w-4xl px-6 py-8 text-sm text-foreground">
-        <section className="mb-8 flex items-start justify-between gap-6 border-b pb-6">
+        <section className="mb-8 flex flex-wrap items-start justify-between gap-6 border-b pb-6">
           <div>
             <h1 className="text-2xl font-bold">La Casa del Pez</h1>
             <p className="text-muted-foreground">Orden de preparación de envío</p>
@@ -185,30 +185,32 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
             <p className="text-sm font-semibold">Total pedido: {formatPrice(Number(order.total ?? 0))}</p>
           </div>
 
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-y bg-muted/50">
-                <th className="w-10 px-3 py-2 text-left">OK</th>
-                <th className="px-3 py-2 text-left">Artículo</th>
-                <th className="px-3 py-2 text-left">SKU</th>
-                <th className="px-3 py-2 text-right">Cantidad</th>
-                <th className="px-3 py-2 text-right">Total linea</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.order_items.map((item) => (
-                <tr key={item.id} className="border-b">
-                  <td className="px-3 py-3">
-                    <span className="block h-5 w-5 rounded border border-foreground" />
-                  </td>
-                  <td className="px-3 py-3 font-medium">{item.name}</td>
-                  <td className="px-3 py-3 font-mono text-xs text-muted-foreground">{item.sku ?? 'SIN-SKU'}</td>
-                  <td className="px-3 py-3 text-right font-semibold">{item.quantity}</td>
-                  <td className="px-3 py-3 text-right">{formatPrice(Number(item.total ?? 0))}</td>
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-y bg-muted/50">
+                  <th className="w-10 px-3 py-2 text-left">OK</th>
+                  <th className="px-3 py-2 text-left">Artículo</th>
+                  <th className="px-3 py-2 text-left">SKU</th>
+                  <th className="px-3 py-2 text-right">Cantidad</th>
+                  <th className="px-3 py-2 text-right">Total linea</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {order.order_items.map((item) => (
+                  <tr key={item.id} className="border-b">
+                    <td className="px-3 py-3">
+                      <span className="block h-5 w-5 rounded border border-foreground" />
+                    </td>
+                    <td className="px-3 py-3 font-medium">{item.name}</td>
+                    <td className="px-3 py-3 font-mono text-xs text-muted-foreground">{item.sku ?? 'SIN-SKU'}</td>
+                    <td className="px-3 py-3 text-right font-semibold">{item.quantity}</td>
+                    <td className="px-3 py-3 text-right">{formatPrice(Number(item.total ?? 0))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         {order.notes && (
