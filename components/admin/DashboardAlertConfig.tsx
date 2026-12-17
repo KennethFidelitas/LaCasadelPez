@@ -74,7 +74,7 @@ export function DashboardAlertConfig({ value, onConfigChange, disabled = false }
         </Button>
       </DialogTrigger>
 
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Configurar alertas del dashboard</DialogTitle>
           <DialogDescription>

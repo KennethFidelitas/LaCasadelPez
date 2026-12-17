@@ -18,12 +18,17 @@ function loadModule(file, createClient) {
   const module = { exports: {} }
   const mocks = {
     'server-only': {},
+    '@/lib/auth/session': { requireAdminUser() { throw Error('Unexpected admin access') } },
     'next/cache': { revalidatePath() {} },
     '@/lib/supabase/server': { createClient },
     '@/lib/supabase/admin': { createAdminClient() { throw Error('Unexpected administrative client') } },
   }
   Function('require', 'module', 'exports', code)(
-    (name) => name === './eligibility' ? loadModule('lib/returns/eligibility.ts', createClient) : mocks[name] ?? require(name),
+    (name) => {
+      if (name === './eligibility') return loadModule('lib/returns/eligibility.ts', createClient)
+      if (name === '@/lib/supabase/read-all') return loadModule('lib/supabase/read-all.ts', createClient)
+      return mocks[name] ?? require(name)
+    },
     module, module.exports,
   )
   return module.exports
@@ -32,7 +37,7 @@ function loadModule(file, createClient) {
 function fixture({ returned = [], insertError = null, lookupError = null, currentUser = customer, orderOverride = {} } = {}) {
   const writes = []
   const calls = []
-  const tables = { orders: [{ ...order, ...orderOverride }, other], order_items: [], return_requests: returned }
+  const tables = { orders: [{ ...order, ...orderOverride }, other], production_orders: [], order_items: [], return_requests: returned }
   async function createClient() {
     return {
       auth: { getUser: async () => ({ data: { user: currentUser ? { id: currentUser } : null } }) },
@@ -43,6 +48,7 @@ function fixture({ returned = [], insertError = null, lookupError = null, curren
         const query = {
           select() { return query },
           order() { return query },
+          not(key, operator, value) { rows = rows.filter(row => row[key] !== value); return query },
           eq(key, value) { rows = rows.filter((row) => row[key] === value); return query },
           in(key, values) { rows = rows.filter((row) => values.includes(row[key])); return query },
           limit(size) { rows = rows.slice(0, size); return query },
@@ -70,8 +76,9 @@ const request = { orderId: ownOrder, orderItemId: null, reason: 'producto_danado
 
 test('customer history, limit and tracking only include owned orders', async () => {
   const { orders } = fixture()
-  assert.deepEqual(await orders.getCustomerOrders(customer, 1), [order])
-  assert.deepEqual(await orders.getCustomerOrderById(customer, ownOrder), order)
+  const expected = { ...order, custom_made: false, deposit_paid: null }
+  assert.deepEqual(await orders.getCustomerOrders(customer, 1), [expected])
+  assert.deepEqual(await orders.getCustomerOrderById(customer, ownOrder), expected)
   assert.equal(await orders.getCustomerOrderById(customer, otherOrder), null)
 })
 

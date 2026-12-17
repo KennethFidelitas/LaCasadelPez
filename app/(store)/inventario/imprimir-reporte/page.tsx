@@ -1,5 +1,7 @@
 "use client"
 
+import { usePagination } from '@/components/admin/use-pagination'
+import { readAll } from '@/lib/supabase/read-all'
 import { useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { ArrowLeft, Printer } from "lucide-react"
@@ -51,7 +53,7 @@ export default function ImprimirReporteInventarioPage() {
     const cargarAnimales = async () => {
       try {
         const supabase = createClient()
-        const { data, error } = await supabase
+        const { data, error } = await readAll(supabase
           .from("animals")
           .select(`
             id,
@@ -68,7 +70,7 @@ export default function ImprimirReporteInventarioPage() {
             )
           `)
           .eq("is_active", true)
-          .order("name", { ascending: true })
+          .order("name", { ascending: true }))
 
         if (error) throw error
         setAnimales((data as AnimalInventario[]) || [])
@@ -113,6 +115,8 @@ export default function ImprimirReporteInventarioPage() {
       (a.inventory?.[0]?.low_stock_threshold || 5)
   ).length
 
+  const results = usePagination(animalesFiltrados, JSON.stringify([filtroEstado, filtroCuidado]))
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -151,7 +155,7 @@ export default function ImprimirReporteInventarioPage() {
 
       {/* Barra de acciones — oculta al imprimir */}
       <div className="print:hidden sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3">
+        <div className="mx-auto flex flex-wrap max-w-5xl items-center justify-between gap-4 px-6 py-3">
           <Button variant="ghost" size="sm" asChild>
             <Link href="/dashboard?modulo=inventory">
               <ArrowLeft className="h-4 w-4" />
@@ -159,8 +163,8 @@ export default function ImprimirReporteInventarioPage() {
             </Link>
           </Button>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <label className="font-medium text-muted-foreground">Stock:</label>
               <select
                 value={filtroEstado}
@@ -173,7 +177,7 @@ export default function ImprimirReporteInventarioPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <label className="font-medium text-muted-foreground">Categoría:</label>
               <select
                 value={filtroCuidado}
@@ -203,7 +207,7 @@ export default function ImprimirReporteInventarioPage() {
       <div className="print-page mx-auto max-w-5xl px-6 py-8 text-sm text-foreground">
 
         {/* Encabezado del documento */}
-        <div className="mb-8 flex items-start justify-between">
+        <div className="mb-8 flex flex-wrap items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold">La Casa del Pez</h1>
             <p className="text-muted-foreground">Acuarios y Peces Tropicales</p>
@@ -217,7 +221,7 @@ export default function ImprimirReporteInventarioPage() {
         <hr className="mb-6 border-border" />
 
         {/* Tarjetas de resumen */}
-        <div className="mb-8 grid grid-cols-4 gap-4">
+        <div className="mb-8 grid sm:grid-cols-4 print:grid-cols-4 gap-4">
           <div className="rounded-lg border p-4 text-center">
             <p className="text-xs text-muted-foreground">Tipos de animales</p>
             <p className="mt-1 text-2xl font-bold">{totalTipos}</p>
@@ -236,81 +240,83 @@ export default function ImprimirReporteInventarioPage() {
           </div>
         </div>
 
-        {/* Tabla */}
+        {results.top}
         {animalesFiltrados.length === 0 ? (
           <p className="py-12 text-center text-muted-foreground">
             No hay animales que coincidan con los filtros seleccionados.
           </p>
         ) : (
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b-2 border-border bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th className="py-3 pr-4">Animal</th>
-                <th className="py-3 pr-4">Categoría</th>
-                <th className="py-3 pr-4">SKU</th>
-                <th className="py-3 pr-4 text-right">Cant.</th>
-                <th className="py-3 pr-4 text-right">Mín.</th>
-                <th className="py-3 pr-4">Ubicación</th>
-                <th className="py-3 pr-4 text-right">Costo unit.</th>
-                <th className="py-3 pr-4 text-right">Precio venta</th>
-                <th className="py-3 text-center">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {animalesFiltrados.map((animal) => {
-                const inv = animal.inventory?.[0]
-                const cantidad = inv?.quantity || 0
-                const minimo = inv?.low_stock_threshold || 5
-                const estaBajoStock = cantidad < minimo
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b-2 border-border bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="py-3 pr-4">Animal</th>
+                  <th className="py-3 pr-4">Categoría</th>
+                  <th className="py-3 pr-4">SKU</th>
+                  <th className="py-3 pr-4 text-right">Cant.</th>
+                  <th className="py-3 pr-4 text-right">Mín.</th>
+                  <th className="py-3 pr-4">Ubicación</th>
+                  <th className="py-3 pr-4 text-right">Costo unit.</th>
+                  <th className="py-3 pr-4 text-right">Precio venta</th>
+                  <th className="py-3 text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.rows.map((animal) => {
+                  const inv = animal.inventory?.[0]
+                  const cantidad = inv?.quantity || 0
+                  const minimo = inv?.low_stock_threshold || 5
+                  const estaBajoStock = cantidad < minimo
 
-                return (
-                  <tr key={animal.id} className="border-b border-border last:border-0">
-                    <td className="py-3 pr-4">
-                      <p className="font-medium">{animal.name}</p>
-                      {animal.scientific_name && (
-                        <p className="text-xs italic text-muted-foreground">
-                          {animal.scientific_name}
-                        </p>
-                      )}
-                    </td>
-                    <td className="py-3 pr-4 text-muted-foreground">
-                      {CARE_LEVEL_LABEL[animal.care_level ?? ""] ?? "—"}
-                    </td>
-                    <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
-                      {animal.sku || "—"}
-                    </td>
-                    <td className={`py-3 pr-4 text-right font-semibold ${estaBajoStock ? "text-destructive" : ""}`}>
-                      {cantidad}
-                    </td>
-                    <td className="py-3 pr-4 text-right text-muted-foreground">{minimo}</td>
-                    <td className="py-3 pr-4 text-muted-foreground">{inv?.location || "—"}</td>
-                    <td className="py-3 pr-4 text-right">
-                      ₡{animal.cost?.toLocaleString() || "0"}
-                    </td>
-                    <td className="py-3 pr-4 text-right">
-                      ₡{animal.price?.toLocaleString() || "0"}
-                    </td>
-                    <td className="py-3 text-center">
-                      <span
-                        className={
-                          estaBajoStock
-                            ? "rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700"
-                            : "rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700"
-                        }
-                      >
-                        {estaBajoStock ? "Bajo stock" : "Disponible"}
-                      </span>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                  return (
+                    <tr key={animal.id} className="border-b border-border last:border-0">
+                      <td className="py-3 pr-4">
+                        <p className="font-medium">{animal.name}</p>
+                        {animal.scientific_name && (
+                          <p className="text-xs italic text-muted-foreground">
+                            {animal.scientific_name}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 pr-4 text-muted-foreground">
+                        {CARE_LEVEL_LABEL[animal.care_level ?? ""] ?? "—"}
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
+                        {animal.sku || "—"}
+                      </td>
+                      <td className={`py-3 pr-4 text-right font-semibold ${estaBajoStock ? "text-destructive" : ""}`}>
+                        {cantidad}
+                      </td>
+                      <td className="py-3 pr-4 text-right text-muted-foreground">{minimo}</td>
+                      <td className="py-3 pr-4 text-muted-foreground">{inv?.location || "—"}</td>
+                      <td className="py-3 pr-4 text-right">
+                        ₡{animal.cost?.toLocaleString() || "0"}
+                      </td>
+                      <td className="py-3 pr-4 text-right">
+                        ₡{animal.price?.toLocaleString() || "0"}
+                      </td>
+                      <td className="py-3 text-center">
+                        <span
+                          className={
+                            estaBajoStock
+                              ? "rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700"
+                              : "rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700"
+                          }
+                        >
+                          {estaBajoStock ? "Bajo stock" : "Disponible"}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
 
-        {/* Totales finales */}
+        {results.controls}
         <div className="mt-8 rounded-lg border bg-muted/30 px-6 py-4">
-          <div className="grid grid-cols-3 gap-4 text-sm">
+          <div className="grid sm:grid-cols-3 print:grid-cols-3 gap-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Tipos de animales</span>
               <span className="font-bold">{totalTipos}</span>

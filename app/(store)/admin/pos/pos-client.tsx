@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { loadPosSettings } from '@/lib/pos/settings-actions'
 import { posTotals, type PosSettings } from '@/lib/pos/settings'
@@ -36,60 +38,36 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
 
   const supabase = createClient()
 
-  const searchCatalog = useCallback(async () => {
-    if (search.trim().length < 1 && catalog.length > 0) return
-    setCatalogLoading(true)
-
-    if (activeTab === 'animales') {
-      const { data } = await supabase
-        .from('animals')
-        .select('id, name, sku, price, stock_quantity')
-        .eq('is_active', true)
-        .ilike('name', `%${search}%`)
-        .gt('stock_quantity', 0)
-        .order('name')
-        .limit(30)
-
-      setCatalog(
-        (data ?? []).map(a => ({
-          id: a.id,
-          type: 'animal' as const,
-          name: a.name,
-          sku: a.sku ?? '—',
-          price: a.price ?? 0,
-          stock: a.stock_quantity ?? 0,
-        }))
-      )
-    } else {
-      const { data } = await supabase
-        .from('products')
-        .select('id, name, sku, price, stock_quantity')
-        .eq('is_active', true)
-        .ilike('name', `%${search}%`)
-        .gt('stock_quantity', 0)
-        .order('name')
-        .limit(30)
-
-      setCatalog(
-        (data ?? []).map(p => ({
-          id: p.id,
-          type: 'product' as const,
-          name: p.name,
-          sku: p.sku ?? '—',
-          price: p.price ?? 0,
-          stock: p.stock_quantity ?? 0,
-        }))
-      )
-    }
-    setCatalogLoading(false)
-  }, [search, activeTab, supabase, catalog.length])
-
-  useEffect(() => { searchCatalog() }, [activeTab])
-
   useEffect(() => {
-    const t = setTimeout(searchCatalog, 300)
-    return () => clearTimeout(t)
-  }, [search])
+    let active = true
+    setCatalogLoading(true)
+    const timer = setTimeout(async () => {
+      const animals = activeTab === 'animales'
+      const { data, error } = await readAll(supabase
+        .from(animals ? 'animals' : 'products')
+        .select('id, name, sku, price, stock_quantity')
+        .eq('is_active', true)
+        .ilike('name', `%${search.trim()}%`)
+        .gt('stock_quantity', 0)
+        .order('name'))
+
+      if (!active) return
+      setCatalog((data ?? []).map(item => ({
+        id: item.id,
+        type: animals ? 'animal' : 'product',
+        name: item.name,
+        sku: item.sku ?? '—',
+        price: item.price ?? 0,
+        stock: item.stock_quantity ?? 0,
+      })))
+      if (error) setErrorMsg('No se pudo cargar el catálogo.')
+      setCatalogLoading(false)
+    }, 250)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [activeTab, search, supabase])
 
   // ── Carrito helpers ──────────────────────────────────────────
   const addToCart = (item: ProductItem) => {
@@ -201,12 +179,13 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
   const formatPrice = (n: number) =>
     `₡${n.toLocaleString('es-CR', { minimumFractionDigits: 0 })}`
 
+  const results = usePagination(catalog, JSON.stringify([activeTab, search]), 6)
   return (
     <main className="min-h-screen bg-slate-50">
-      <div className="flex h-screen flex-col md:flex-row">
+      <div className="flex flex-col md:h-dvh md:flex-row">
 
         {/* ── Panel izquierdo: catálogo ── */}
-        <div className="flex flex-1 flex-col overflow-hidden border-r bg-white">
+        <div className="flex min-w-0 flex-col md:flex-1 md:overflow-hidden border-r bg-white">
           <div className="border-b px-4 py-4">
             <h1 className="text-lg font-bold text-slate-800 mb-3">Punto de Venta</h1>
 
@@ -239,7 +218,8 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
           </div>
 
           {/* Lista de productos */}
-          <div className="flex-1 overflow-y-auto p-3">
+          <div className="md:flex-1 md:overflow-y-auto p-3">
+            {results.top}
             {catalogLoading ? (
               <p className="py-8 text-center text-sm text-slate-400">Buscando…</p>
             ) : catalog.length === 0 ? (
@@ -248,7 +228,7 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
               </p>
             ) : (
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-                {catalog.map(item => {
+                {results.rows.map(item => {
                   const inCart = cart.find(e => e.id === item.id)
                   const atMax = inCart && inCart.quantity >= item.stock
                   return (
@@ -276,11 +256,12 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
                 })}
               </div>
             )}
+            {results.controls}
           </div>
         </div>
 
         {/* ── Panel derecho: carrito ── */}
-        <div className="flex w-full flex-col bg-white md:w-96">
+        <div className="flex w-full min-w-0 flex-col bg-white md:w-96">
           {/* Header carrito */}
           <div className="flex items-center justify-between border-b px-4 py-4">
             <div className="flex items-center gap-2">
@@ -297,7 +278,7 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
           </div>
 
           {/* Items del carrito */}
-          <div className="flex-1 overflow-y-auto px-3 py-2">
+          <div className="md:flex-1 md:overflow-y-auto px-3 py-2">
             {cart.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-16 text-slate-400">
                 <ShoppingCart className="h-10 w-10 opacity-30" />

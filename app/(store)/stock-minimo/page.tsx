@@ -1,5 +1,7 @@
 'use client'
 
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { AlertTriangle, CheckCircle2, Save, RefreshCw } from 'lucide-react'
@@ -29,7 +31,7 @@ export default function StockMinimoPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const { data, error } = await supabase
+    const { data, error } = await readAll(supabase
       .from('inventory')
       .select(`
         id,
@@ -40,7 +42,7 @@ export default function StockMinimoPage() {
         animals!inner(name, sku)
       `)
       .not('animal_id', 'is', null)
-      .order('quantity', { ascending: true })
+      .order('quantity', { ascending: true }))
 
     if (error) {
       setErrorMsg(error.message)
@@ -124,6 +126,7 @@ export default function StockMinimoPage() {
   const critical = rows.filter(r => r.quantity < r.low_stock_threshold).length
   const dirtyCount = rows.filter(r => r.dirty).length
 
+  const results = usePagination(filtered, search)
   return (
     <main className="min-h-screen bg-slate-50 p-6">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -137,7 +140,7 @@ export default function StockMinimoPage() {
               Define el umbral mínimo por especie. El sistema generará una alerta cuando el stock baje de ese nivel.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={load}
               className="flex items-center gap-1.5 rounded-md border bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
@@ -189,7 +192,8 @@ export default function StockMinimoPage() {
         />
 
         {/* Tabla */}
-        <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
+        {results.top}
+        <div className="rounded-xl border bg-white shadow-sm overflow-x-auto">
           {loading ? (
             <div className="flex items-center justify-center py-16 text-sm text-slate-400">
               Cargando inventario…
@@ -211,7 +215,7 @@ export default function StockMinimoPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(row => {
+                {results.rows.map(row => {
                   const isLow = row.quantity < row.draft_threshold
                   return (
                     <tr
@@ -267,6 +271,7 @@ export default function StockMinimoPage() {
             </table>
           )}
         </div>
+        {results.controls}
         <p className="text-xs text-slate-400">
           Los cambios no guardados se muestran en azul. Presiona "Guardar" para confirmarlos.
         </p>

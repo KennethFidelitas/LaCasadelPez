@@ -189,7 +189,7 @@ export function DialogoAjusteStock({ item, onAjusteRealizado, trigger }: Dialogo
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Ajustar stock</DialogTitle>
           <DialogDescription>

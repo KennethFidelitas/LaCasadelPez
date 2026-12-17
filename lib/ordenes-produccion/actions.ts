@@ -1,5 +1,6 @@
 'use server'
 
+import { readAll } from '@/lib/supabase/read-all'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -42,7 +43,7 @@ export async function listarOrdenes(params?: {
     )
   }
 
-  const { data, error } = await query
+  const { data, error } = await readAll(query)
   if (error) throw new Error(error.message)
   return data ?? []
 }
@@ -50,10 +51,10 @@ export async function listarOrdenes(params?: {
 export async function obtenerReporteOrdenesProduccion() {
   await requireStaffUser('/dashboard/ordenes-produccion/reporte')
   const supabase = createAdminClient()
-  const { data, error } = await supabase
+  const { data, error } = await readAll(supabase
     .from('production_orders')
     .select('*')
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }))
 
   if (error) throw new Error(error.message)
 

@@ -1,5 +1,7 @@
 'use server'
 
+import { requireAdminUser } from '@/lib/auth/session'
+import { readAll } from '@/lib/supabase/read-all'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
@@ -139,8 +141,9 @@ export async function getCustomerReturnRequest(orderId: string): Promise<Custome
 }
 
 export async function getReturnRequestsForAdmin(): Promise<PosReturnRequest[]> {
+  await requireAdminUser('/admin')
   const supabase = createAdminClient()
-  const { data, error } = await supabase
+  const { data, error } = await readAll(supabase
     .from('return_requests')
     .select(`
       id,
@@ -151,8 +154,7 @@ export async function getReturnRequestsForAdmin(): Promise<PosReturnRequest[]> {
       created_at,
       order:orders(order_number, payment_status, total, profile:profiles(email, first_name, last_name))
     `)
-    .order('created_at', { ascending: false })
-    .limit(100)
+    .order('created_at', { ascending: false }))
 
   if (error) throw new Error(error.message)
 

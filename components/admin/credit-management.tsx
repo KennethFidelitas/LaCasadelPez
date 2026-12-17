@@ -1,5 +1,6 @@
 'use client'
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { Activity, Bell, CreditCard, FilePenLine, Search, Trash2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
@@ -160,6 +161,7 @@ export function CreditManagement() {
     })
   }
 
+  const history = usePagination(filteredCredits, creditSearch)
   return (
     <section className="grid gap-6">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
@@ -307,7 +309,8 @@ export function CreditManagement() {
               </div>
             </div>
 
-            <Table>
+            {history.top}
+            <Table className="admin-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Crédito</TableHead>
@@ -336,21 +339,21 @@ export function CreditManagement() {
                   </TableRow>
                 )}
 
-                {!isLoading && filteredCredits.map((credit) => {
+                {!isLoading && history.rows.map((credit) => {
                   const balance = credit.balance
                   const riskScore = credit.status === 'Vencido' ? 'Alto' : balance >= credit.amount * 0.5 ? 'Medio' : 'Bajo'
 
                   return (
                     <TableRow key={credit.id}>
-                      <TableCell>
+                      <TableCell data-label="Crédito">
                         <div className="font-medium">{creditCode(credit.id)}</div>
                         <div className="text-xs text-muted-foreground">{credit.seller}</div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Cliente">
                         <div className="font-medium">{credit.customer}</div>
                         <div className="text-xs text-muted-foreground">{formatPrice(credit.amount)}</div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Estado">
                         <Badge
                           variant={
                             credit.status === 'Pagado'
@@ -363,9 +366,9 @@ export function CreditManagement() {
                           {credit.status}
                         </Badge>
                       </TableCell>
-                      <TableCell>{formatPrice(balance)}</TableCell>
-                      <TableCell>{credit.dueDate ? formatDate(credit.dueDate) : 'Sin fecha'}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Saldo">{formatPrice(balance)}</TableCell>
+                      <TableCell data-label="Vence">{credit.dueDate ? formatDate(credit.dueDate) : 'Sin fecha'}</TableCell>
+                      <TableCell data-label="Riesgo">
                         <Badge
                           variant={
                             riskScore === 'Alto'
@@ -378,7 +381,7 @@ export function CreditManagement() {
                           {riskScore}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Acciones">
                         <div className="flex items-center gap-2">
                           <Button size="icon-sm" variant="outline" onClick={() => editCredit(credit)}>
                             <FilePenLine className="h-4 w-4" />
@@ -393,6 +396,7 @@ export function CreditManagement() {
                 })}
               </TableBody>
             </Table>
+            {history.controls}
           </CardContent>
         </Card>
       </section>
