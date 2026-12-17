@@ -80,6 +80,7 @@ export async function getAquariumCatalog(): Promise<AquariumCatalog | null> {
     if (!data.agua) continue
     catalog.peces.push({
       ...catalogItem('animal', row),
+      images: (row.images ?? []).filter(Boolean),
       waterType: data.agua,
       temperament: row.temperament as FishTemperament | null,
       incompatibleWith: data.incompatibles,
