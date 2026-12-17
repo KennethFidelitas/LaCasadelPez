@@ -139,6 +139,7 @@ export function PecesExplorer({ animales, categorias, precioMin, precioMax }: Pe
         {/* Grid de productos */}
         <ProductGrid
           productos={productosFiltrados}
+          claveFiltros={JSON.stringify(filtros)}
           ordenar={filtros.ordenar}
           onOrdenarChange={(ordenar) => setFiltros((prev) => ({ ...prev, ordenar }))}
           onLimpiarFiltros={limpiarFiltros}

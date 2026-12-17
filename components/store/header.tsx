@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useState } from 'react'
-import { Fish, ShoppingCart, Menu, X, Search, User } from 'lucide-react'
+import { ShoppingCart, Menu, X, Search, User } from 'lucide-react'
 import { Button } from '@/components/ui/actions/button'
 import { useCart } from '@/lib/cart-context'
 import { SocialLinks } from '@/components/store/social-links'
@@ -45,10 +46,8 @@ export function StoreHeader({ showAdminLink = false, isLoggedIn = false, socialU
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 lg:px-8">
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-            <Fish className="h-6 w-6 text-primary-foreground" />
-          </div>
+        <Link href="/" aria-label="Inicio de La Casa del Pez" className="flex items-center gap-2">
+          <Image src="/logo-la-casa-del-pez.png" alt="" width={48} height={48} className="size-12 shrink-0 object-contain" />
           <div className="hidden sm:block">
             <p className="text-lg font-bold leading-tight text-foreground">La Casa del Pez</p>
             <p className="text-xs text-muted-foreground">Acuarios y Peces Tropicales</p>
@@ -144,9 +143,7 @@ export function StoreHeader({ showAdminLink = false, isLoggedIn = false, socialU
           <div className="fixed inset-y-0 right-0 w-full max-w-sm bg-background p-6 shadow-lg">
             <div className="flex items-center justify-between">
               <Link href="/" className="flex items-center gap-2" onClick={() => setMobileMenuOpen(false)}>
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                  <Fish className="h-6 w-6 text-primary-foreground" />
-                </div>
+                <Image src="/logo-la-casa-del-pez.png" alt="" width={48} height={48} className="size-12 shrink-0 object-contain" />
                 <span className="text-lg font-bold">La Casa del Pez</span>
               </Link>
               <Button

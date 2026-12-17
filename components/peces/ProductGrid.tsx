@@ -1,6 +1,7 @@
 'use client'
 
 import { Fish, ChevronDown } from 'lucide-react'
+import { usePagination } from '@/components/admin/use-pagination'
 import { ProductCard } from './ProductCard'
 import type { Ordenamiento } from './types'
 import type { Animal } from '@/lib/types'
@@ -14,6 +15,7 @@ const ORDEN_OPCIONES: { value: Ordenamiento; label: string }[] = [
 
 interface ProductGridProps {
   productos: Animal[]
+  claveFiltros: string
   ordenar: Ordenamiento
   onOrdenarChange: (ordenar: Ordenamiento) => void
   onLimpiarFiltros: () => void
@@ -21,14 +23,18 @@ interface ProductGridProps {
 
 export function ProductGrid({
   productos,
+  claveFiltros,
   ordenar,
   onOrdenarChange,
   onLimpiarFiltros,
 }: ProductGridProps) {
+  const pagina = usePagination(productos, claveFiltros, 12)
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {/* Barra superior */}
-      <div className="flex items-center justify-between">
+      {pagina.top}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-foreground/60">
           <span className="font-medium text-foreground">{productos.length}</span>{' '}
           {productos.length === 1 ? 'producto encontrado' : 'productos encontrados'}
@@ -36,6 +42,7 @@ export function ProductGrid({
 
         <div className="relative">
           <select
+            aria-label="Ordenar productos"
             value={ordenar}
             onChange={e => onOrdenarChange(e.target.value as Ordenamiento)}
             className="appearance-none rounded-lg border border-border bg-background py-1.5 pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -71,11 +78,12 @@ export function ProductGrid({
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
-          {productos.map(animal => (
+          {pagina.rows.map(animal => (
             <ProductCard key={animal.id} animal={animal} />
           ))}
         </div>
       )}
+      {pagina.controls}
     </div>
   )
 }

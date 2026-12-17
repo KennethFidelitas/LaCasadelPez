@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { ArrowRight, Fish, Droplets, Wrench, Award } from 'lucide-react'
 import { Button } from '@/components/ui/actions/button'
 import { createClient } from '@/lib/supabase/server'
@@ -67,13 +68,14 @@ export default async function HomePage() {
                 </Button>
               </div>
             </div>
-            <div className="relative aspect-square lg:aspect-[4/3]">
-              <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20" />
-              <div className="absolute inset-4 rounded-xl bg-gradient-to-br from-primary/30 to-accent/30" />
-              <div className="absolute inset-8 flex items-center justify-center rounded-lg bg-card shadow-lg">
-                <Fish className="h-32 w-32 text-primary/50" />
-              </div>
-            </div>
+            <Image
+              src="/fachada-la-casa-del-pez.jpg"
+              alt="Fachada del acuario La Casa del Pez"
+              width={1600}
+              height={1200}
+              loading="eager"
+              className="h-auto w-full rounded-2xl shadow-lg"
+            />
           </div>
         </div>
       </section>

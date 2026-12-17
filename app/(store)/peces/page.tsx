@@ -3,6 +3,7 @@ import { PecesExplorer } from '@/components/peces/PecesExplorer'
 import { PRECIO_MIN, PRECIO_MAX } from '@/components/peces/data'
 import type { Animal } from '@/lib/types'
 import { withInventoryStock } from '@/lib/catalog/inventory'
+import { readAll } from '@/lib/supabase/read-all'
 
 export default async function PecesPage() {
   const supabase = await createClient()
@@ -18,11 +19,11 @@ export default async function PecesPage() {
     console.error('[PecesPage] categories error:', categoriesError)
   }
 
-  const { data: animals, error: animalsError } = await supabase
+  const { data: animals, error: animalsError } = await readAll(supabase
     .from('animals')
     .select('*, category:categories(*), inventory(quantity, low_stock_threshold)')
     .eq('is_active', true)
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }))
 
   if (animalsError) {
     console.error('[PecesPage] animals error:', animalsError)
