@@ -1,14 +1,13 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { Package } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import type { Category } from '@/lib/types'
 
 interface CategoryGridProps {
   categories: Category[]
 }
 
-const verticalCategoryPhotos = new Set(['filtros', 'calentadores', 'medicamentos'])
+const uncroppedCategoryPhotos = new Set(['filtros', 'calentadores', 'iluminacion', 'medicamentos'])
 
 export function CategoryGrid({ categories }: CategoryGridProps) {
   if (categories.length === 0) {
@@ -34,10 +33,9 @@ export function CategoryGrid({ categories }: CategoryGridProps) {
                 alt={category.name}
                 fill
                 sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                className={cn(
-                  'transition-transform group-hover:scale-105',
-                  verticalCategoryPhotos.has(category.slug) ? 'object-contain' : 'object-cover',
-                )}
+                className={uncroppedCategoryPhotos.has(category.slug)
+                  ? 'object-contain'
+                  : 'object-cover transition-transform group-hover:scale-105'}
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
