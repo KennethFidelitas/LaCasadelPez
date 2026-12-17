@@ -1,13 +1,19 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { normalizeText } from '@/lib/aquarium-data'
 import { StepSection } from './StepSection'
 import type { Availability } from './rules'
 import type { CatalogItem } from './types'
 
-interface CatalogStepProps<T extends CatalogItem> {
+/** Lo que hace plegable al paso; el buscador solo se ve con el paso abierto. */
+type FoldProps = Pick<
+  ComponentProps<typeof StepSection>,
+  'id' | 'collapsible' | 'open' | 'onToggle' | 'summary' | 'footer'
+>
+
+interface CatalogStepProps<T extends CatalogItem> extends FoldProps {
   step: number
   title: string
   description: string

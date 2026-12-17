@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle, Package, Settings } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/actions/button'
 import { TANK_SIZES } from '@/lib/aquarium-data'
 import type { AquariumSelection } from '@/lib/aquarium-quote'
 import { useCart } from '@/lib/cart-context'
@@ -96,10 +97,23 @@ function restoreDraft(draft: Partial<ArmaTuPeceraState>, catalog: AquariumCatalo
 
 const DRAFT_ADJUSTED = 'Quitamos de tu configuración lo que ya no está disponible.'
 
+/** Pasos que se pliegan. El de modo queda siempre abierto. */
+type StepKey = 'agua' | 'pecera' | 'filtro' | 'luz' | 'accesorios' | 'peces'
+/** Qué paso abrir después del próximo render, cuando el estado ya está al día. */
+type StepNav = { after: StepKey } | { first: true }
+
+const stepDomId = (key: StepKey) => `paso-${key}`
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
 export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
   const { items: cartItems, addItem, addAquariumQuote, openCart } = useCart()
   const [state, setState] = useState<ArmaTuPeceraState>(INITIAL_STATE)
   const [hasDraft, setHasDraft] = useState(false)
+  // Solo un paso abierto a la vez.
+  const [openStep, setOpenStep] = useState<StepKey | null>(null)
+  const [stepNav, setStepNav] = useState<StepNav | null>(null)
+  // Paso al que bajar cuando termine de abrirse.
+  const pendingScroll = useRef<{ key: StepKey; onlyIfHidden: boolean } | null>(null)
 
   useEffect(() => {
     try {
@@ -111,6 +125,7 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
 
       const restored = restoreDraft(draft, catalog)
       setState(restored.state)
+      setStepNav({ first: true })
       setHasDraft(true)
       // El <Toaster> del layout se monta después de este efecto.
       const timer = setTimeout(() => {
@@ -179,6 +194,7 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       const draft = JSON.parse(saved) as Partial<ArmaTuPeceraState>
       const restored = restoreDraft(draft, catalog)
       setState(restored.state)
+      setStepNav({ first: true })
       setHasDraft(true)
       toast.success('Configuración guardada cargada correctamente.')
       if (restored.adjusted) toast.warning(DRAFT_ADJUSTED)
@@ -195,9 +211,42 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
     toast.success('Se borró la configuración guardada.')
   }, [])
 
-  const handleSelectMode = (mode: AquariumMode) => setState({ ...INITIAL_STATE, mode })
+  /** Cierra el paso; después del render se abre el siguiente que no esté bloqueado. */
+  const closeStep = (key: StepKey) => {
+    setOpenStep(null)
+    setStepNav({ after: key })
+  }
 
-  const handleSelectWaterType = (wt: WaterType) =>
+  /** Abre o cierra un paso a mano (la línea del paso cerrado o el título del abierto). */
+  const toggleStep = (key: StepKey) => {
+    if (openStep === key) {
+      setOpenStep(null)
+      return
+    }
+    // Al cerrarse el que estaba abierto arriba, este puede quedar fuera de la vista.
+    pendingScroll.current = { key, onlyIfHidden: true }
+    setOpenStep(key)
+  }
+
+  const foldProps = (key: StepKey) => ({
+    id: stepDomId(key),
+    collapsible: true,
+    open: openStep === key,
+    onToggle: () => toggleStep(key),
+  })
+
+  const doneOrSkip = (key: StepKey, hasSelection: boolean) => (
+    <Button type="button" variant={hasSelection ? 'default' : 'outline'} onClick={() => closeStep(key)}>
+      {hasSelection ? 'Listo' : 'Omitir'}
+    </Button>
+  )
+
+  const handleSelectMode = (mode: AquariumMode) => {
+    setState({ ...INITIAL_STATE, mode })
+    setStepNav({ first: true })
+  }
+
+  const handleSelectWaterType = (wt: WaterType) => {
     setState(prev => ({
       ...prev,
       waterType: wt,
@@ -207,8 +256,10 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       accesoriosSeleccionados: {},
       fishQuantities: {},
     }))
+    closeStep('agua')
+  }
 
-  const handleSelectPecera = (id: string) =>
+  const handleSelectPecera = (id: string) => {
     setState(prev => prev.selectedPeceraId === id ? prev : {
       ...prev,
       selectedPeceraId: id,
@@ -217,15 +268,24 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       accesoriosSeleccionados: {},
       fishQuantities: {},
     })
+    // La pecera a la medida sigue abierta para escribir medidas y vidrio: se cierra con "Listo".
+    if (id !== CUSTOM_PECERA_ID) closeStep('pecera')
+  }
 
-  const handleSelectFiltro = (id: string) =>
+  const handleSelectFiltro = (id: string) => {
+    const deselecting = state.selectedFiltroId === id
     setState(prev => ({ ...prev, selectedFiltroId: prev.selectedFiltroId === id ? null : id }))
+    if (!deselecting) closeStep('filtro')
+  }
 
-  const handleSelectIluminacion = (id: string) =>
+  const handleSelectIluminacion = (id: string) => {
+    const deselecting = state.selectedIluminacionId === id
     setState(prev => ({
       ...prev,
       selectedIluminacionId: prev.selectedIluminacionId === id ? null : id,
     }))
+    if (!deselecting) closeStep('luz')
+  }
 
   const handleToggleAccesorio = (id: string) =>
     setState(prev => ({
@@ -249,7 +309,8 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       return { ...prev, fishQuantities: quantities }
     })
 
-  const handleRemoveWaterType = () =>
+  // Quitar el agua o la pecera desde el resumen vuelve a abrir el primer paso pendiente.
+  const handleRemoveWaterType = () => {
     setState(prev => ({
       ...prev,
       waterType: null,
@@ -259,7 +320,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       accesoriosSeleccionados: {},
       fishQuantities: {},
     }))
-  const handleRemovePecera = () =>
+    setStepNav({ first: true })
+  }
+  const handleRemovePecera = () => {
     setState(prev => ({
       ...prev,
       selectedPeceraId: null,
@@ -268,6 +331,8 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       accesoriosSeleccionados: {},
       fishQuantities: {},
     }))
+    setStepNav({ first: true })
+  }
   const handleRemoveFiltro = () =>
     setState(prev => ({ ...prev, selectedFiltroId: null }))
   const handleRemoveIluminacion = () =>
@@ -284,7 +349,10 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
       delete quantities[fishId]
       return { ...prev, fishQuantities: quantities }
     })
-  const handleClear = () => setState(INITIAL_STATE)
+  const handleClear = () => {
+    setState(INITIAL_STATE)
+    setStepNav({ first: true })
+  }
   const handlePrint = () => window.print()
 
   // No quita lo elegido mientras el cliente escribe una medida: lo que deje de
@@ -347,6 +415,71 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
   const densityPercent = litrosBase
     ? Math.min(100, (litrosUsados / litrosBase) * 100)
     : 0
+
+  // ── Pasos plegables ────────────────────────────────────────────────────
+  const stepOrder: StepKey[] = state.mode === 'personalizada'
+    ? ['agua', 'pecera', 'filtro', 'luz', 'accesorios', 'peces']
+    : ['agua', 'pecera', 'luz', 'accesorios', 'peces']
+  const stepLocked: Record<StepKey, boolean> = {
+    agua: !step0Done,
+    pecera: !step1Done,
+    filtro: !step2Done,
+    luz: !step2Done,
+    accesorios: !step2Done,
+    peces: !step2Done,
+  }
+  const stepDone: Record<StepKey, boolean> = {
+    agua: step1Done,
+    pecera: step2Done,
+    filtro: selectedFiltro !== null,
+    luz: selectedIluminacion !== null,
+    accesorios: accesoriosActivos.length > 0,
+    peces: totalPeces > 0,
+  }
+  const stepSummary: Record<StepKey, string | undefined> = {
+    agua: waterType === 'dulce' ? 'Agua dulce' : waterType === 'salada' ? 'Agua salada' : undefined,
+    pecera: isCustom
+      ? `Pecera a la medida · ${customDimensions.largo} × ${customDimensions.ancho} × ${customDimensions.alto} cm`
+      : selectedPecera
+        ? `${selectedPecera.name}${selectedPecera.litros ? ` · ${selectedPecera.litros} L` : ''}`
+        : undefined,
+    filtro: selectedFiltro?.name ?? 'Sin filtro',
+    luz: selectedIluminacion?.name,
+    accesorios: accesoriosActivos.length > 0
+      ? plural(accesoriosActivos.length, 'accesorio', 'accesorios')
+      : undefined,
+    peces: totalPeces > 0
+      ? `${plural(totalPeces, 'pez', 'peces')} · ${plural(fishItems.length, 'especie', 'especies')}`
+      : undefined,
+  }
+
+  // Abre el paso pedido cuando el estado ya se actualizó (así sabemos qué quedó desbloqueado).
+  useEffect(() => {
+    if (!stepNav) return
+    const target = 'after' in stepNav
+      ? stepOrder.slice(stepOrder.indexOf(stepNav.after) + 1).find(key => !stepLocked[key]) ?? null
+      : stepOrder.find(key => !stepLocked[key] && !stepDone[key]) ?? null
+    if ('after' in stepNav && target) pendingScroll.current = { key: target, onlyIfHidden: false }
+    setOpenStep(target)
+    setStepNav(null)
+    // Solo cuando se pide navegar: lo demás se lee del render actual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepNav])
+
+  // Baja hasta el paso recién abierto, dejando lugar para el encabezado fijo (scroll-mt-24).
+  useEffect(() => {
+    const pending = pendingScroll.current
+    if (!openStep || pending?.key !== openStep) return
+    pendingScroll.current = null
+    const element = document.getElementById(stepDomId(openStep))
+    if (!element) return
+    if (pending.onlyIfHidden) {
+      const { top } = element.getBoundingClientRect()
+      if (top >= 96 && top < window.innerHeight) return
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    element.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  }, [openStep])
 
   return (
     <>
@@ -476,6 +609,8 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
               description="Define el ecosistema base de tu acuario"
               isCompleted={step1Done}
               isLocked={!step0Done}
+              {...foldProps('agua')}
+              summary={stepSummary.agua}
             >
               <div className="grid grid-cols-2 gap-3">
                 <WaterTypeCard type="dulce" selected={state.waterType === 'dulce'} onClick={() => handleSelectWaterType('dulce')} />
@@ -491,6 +626,8 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
                 description="Kits completos listos para montar, adaptados a tu tipo de agua"
                 isCompleted={step2Done}
                 isLocked={!step1Done}
+                {...foldProps('pecera')}
+                summary={stepSummary.pecera}
                 items={catalog.kits.filter(kit => !kit.waterType || kit.waterType === waterType)}
                 getAvailability={kit => tankAvailability(kit, waterType!)}
                 columns="sm:grid-cols-2"
@@ -515,6 +652,11 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
                 description="Elige el tamaño que más se ajuste a tu espacio"
                 isCompleted={step2Done}
                 isLocked={!step1Done}
+                {...foldProps('pecera')}
+                summary={stepSummary.pecera}
+                footer={isCustom && (
+                  <Button type="button" onClick={() => closeStep('pecera')}>Listo</Button>
+                )}
                 items={catalog.peceras}
                 getAvailability={pecera => tankAvailability(pecera, waterType!)}
                 emptyText="Todavía no hay peceras en el catálogo."
@@ -555,6 +697,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
                 description="Opcional. Primero los que sirven para el tamaño de tu pecera"
                 isCompleted={selectedFiltro !== null}
                 isLocked={!step2Done}
+                {...foldProps('filtro')}
+                summary={stepSummary.filtro}
+                footer={doneOrSkip('filtro', selectedFiltro !== null)}
                 items={catalog.filtros}
                 getAvailability={filtro => equipmentAvailability(filtro, litrosBase)}
                 emptyText="Todavía no hay filtros en el catálogo."
@@ -577,6 +722,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
               description="Opcional. Primero las que sirven para el tamaño de tu pecera"
               isCompleted={selectedIluminacion !== null}
               isLocked={!step2Done}
+              {...foldProps('luz')}
+              summary={stepSummary.luz}
+              footer={doneOrSkip('luz', selectedIluminacion !== null)}
               items={catalog.luces}
               getAvailability={luz => lightAvailability(luz, litrosBase)}
               emptyText="Todavía no hay iluminación en el catálogo."
@@ -598,6 +746,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
               description="Opcional. Calentadores y decoración"
               isCompleted={accesoriosActivos.length > 0}
               isLocked={!step2Done}
+              {...foldProps('accesorios')}
+              summary={stepSummary.accesorios}
+              footer={doneOrSkip('accesorios', accesoriosActivos.length > 0)}
               items={catalog.accesorios}
               getAvailability={accesorio => accessoryAvailability(accesorio, litrosBase)}
               emptyText="Todavía no hay accesorios en el catálogo."
@@ -619,6 +770,9 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
               description={waterType ? `Opcional. Especies de agua ${waterType}` : 'Selecciona el tipo de agua primero'}
               isCompleted={totalPeces > 0}
               isLocked={!step2Done}
+              {...foldProps('peces')}
+              summary={stepSummary.peces}
+              footer={doneOrSkip('peces', totalPeces > 0)}
               items={availableFish}
               getAvailability={fish => fishAvailability(fish, litrosBase, fishItems)}
               columns="sm:grid-cols-2"
