@@ -41,6 +41,8 @@ export interface Accesorio extends Equipo {
 export type FishTemperament = 'pacifico' | 'semi-agresivo' | 'agresivo'
 
 export interface Fish extends CatalogItem {
+  /** Todas las fotos de Inventario, en orden; la vista 3D busca entre ellas una sin fondo. */
+  images: string[]
   waterType: WaterType
   temperament: FishTemperament | null
   incompatibleWith: string[]

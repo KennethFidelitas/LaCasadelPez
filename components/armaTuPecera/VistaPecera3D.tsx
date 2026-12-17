@@ -1,11 +1,12 @@
 'use client'
 
-import { Suspense, useMemo, useRef } from 'react'
+import { startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Edges, OrbitControls, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { normalizeText } from '@/lib/aquarium-data'
 import { fishCutout } from './data'
+import { cachedCutout, findCutout, imageShapeFrom } from './fish-sprite'
 import type { FishSelection } from './rules'
 import type { Accesorio, WaterType } from './types'
 
@@ -23,7 +24,10 @@ interface Props {
 interface FishInstance {
   key: string
   name: string
+  /** Recorte encontrado entre sus fotos, o el de respaldo mientras se revisan. */
   image: string
+  /** Recorte de la carpeta public (por SKU) o el genérico de su tipo de agua. */
+  fallback: string
   start: [number, number, number]
   speed: number
   scale: number
@@ -40,7 +44,8 @@ export function VistaPecera3D({
   peces,
 }: Props) {
   const dimensiones = useMemo(() => parseDimensions(pecera?.dimensions), [pecera?.dimensions])
-  const fish = useMemo(() => createFishInstances(peces), [peces])
+  const cutouts = useFishCutouts(peces)
+  const fish = useMemo(() => createFishInstances(peces, cutouts), [peces, cutouts])
   const kit = normalizeText(kitDescription ?? '')
   const decoracion = accesorios.filter(item => item.grupo === 'decoracion').map(item => normalizeText(item.name)).join(' ')
 
@@ -223,15 +228,51 @@ function AquariumScene({
   )
 }
 
+/**
+ * Mientras carga el recorte de sus fotos se ve la imagen de respaldo; si la de
+ * respaldo tampoco está lista, el pez aparece apenas cargue, sin vaciar la escena.
+ */
 function AnimatedFish({ fish, bounds }: { fish: FishInstance; bounds: SceneDimensions }) {
-  const ref = useRef<THREE.Sprite>(null)
-  const texture = useTexture(fish.image)
+  return (
+    <Suspense fallback={null}>
+      <Suspense fallback={fish.image === fish.fallback ? null : <FishSprite fish={fish} url={fish.fallback} bounds={bounds} />}>
+        <FishSprite fish={fish} url={fish.image} bounds={bounds} />
+      </Suspense>
+    </Suspense>
+  )
+}
 
-  useMemo(() => {
+// Todos los peces ocupan más o menos la misma superficie que antes, sin importar la forma de la imagen.
+const FISH_AREA = 0.28
+const FISH_MAX_WIDTH = 0.9
+const FISH_MAX_HEIGHT = 0.62
+
+function spriteSize(aspect: number): [number, number] {
+  const width = Math.sqrt(FISH_AREA * aspect)
+  const height = Math.sqrt(FISH_AREA / aspect)
+  const fit = Math.min(1, FISH_MAX_WIDTH / width, FISH_MAX_HEIGHT / height)
+  return [width * fit, height * fit]
+}
+
+function FishSprite({ fish, url, bounds }: { fish: FishInstance; url: string; bounds: SceneDimensions }) {
+  const ref = useRef<THREE.Sprite>(null)
+  const texture = useTexture(url)
+
+  // Solo se muestra el recuadro donde está el pez, con su proporción real.
+  // La textura es la misma para todos los peces con esta imagen, y el recuadro también.
+  const [width, height] = useMemo(() => {
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = 4
+    const shape = imageShapeFrom(url, texture.image)
+    const crop = shape?.bounds ?? { x: 0, y: 0, width: 1, height: 1 }
+    // La textura se lee de abajo hacia arriba (flipY), el recuadro de arriba hacia abajo.
+    texture.offset.set(crop.x, 1 - crop.y - crop.height)
+    texture.repeat.set(crop.width, crop.height)
     texture.needsUpdate = true
-  }, [texture])
+    const image = texture.image as { width?: number; height?: number } | undefined
+    const aspect = shape?.aspect ?? (image?.width && image?.height ? image.width / image.height : 0.82 / 0.58)
+    return spriteSize(aspect)
+  }, [texture, url])
 
   useFrame(({ clock }) => {
     if (!ref.current) return
@@ -243,7 +284,7 @@ function AnimatedFish({ fish, bounds }: { fish: FishInstance; bounds: SceneDimen
     const y = THREE.MathUtils.clamp(fish.start[1] * verticalLimit + Math.sin(time * 2.1) * 0.06, -verticalLimit, verticalLimit)
     const z = THREE.MathUtils.clamp(fish.start[2] * depthLimit, -depthLimit, depthLimit)
     ref.current.position.set(x, y, z)
-    ref.current.scale.set(0.82 * fish.scale, 0.58 * fish.scale, 1)
+    ref.current.scale.set(width * fish.scale, height * fish.scale, 1)
   })
 
   return (
@@ -424,15 +465,44 @@ function parseDimensions(value?: string): SceneDimensions {
   }
 }
 
-function createFishInstances(peces: FishSelection[]): FishInstance[] {
+/**
+ * Busca, una vez por especie, una foto sin fondo entre las que subió el admin.
+ * Devuelve las encontradas por id de pez; lo ya revisado se toma del caché al instante.
+ */
+function useFishCutouts(peces: FishSelection[]): Record<string, string> {
+  const [found, setFound] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    let active = true
+    const species = new Map(peces.map(({ fish }) => [fish.id, fish]))
+    for (const fish of species.values()) {
+      if (cachedCutout(fish.images) !== undefined) continue
+      void findCutout(fish.images).then(url => {
+        if (!active || !url) return
+        // En transición: la imagen de respaldo sigue visible hasta que la nueva textura cargue.
+        startTransition(() => setFound(current => (current[fish.id] === url ? current : { ...current, [fish.id]: url })))
+      })
+    }
+    return () => {
+      active = false
+    }
+  }, [peces])
+
+  return found
+}
+
+function createFishInstances(peces: FishSelection[], cutouts: Record<string, string>): FishInstance[] {
   const result: FishInstance[] = []
   peces.forEach(({ fish, quantity }) => {
+    const fallback = fishCutout(fish)
+    const image = cachedCutout(fish.images) ?? cutouts[fish.id] ?? fallback
     for (let index = 0; index < quantity; index += 1) {
       const seed = hash(`${fish.id}-${index}`)
       result.push({
         key: `${fish.id}-${index}`,
         name: fish.name,
-        image: fishCutout(fish),
+        image,
+        fallback,
         start: [0, -0.78 + ((seed >> 3) % 17) / 10, -0.85 + ((seed >> 5) % 18) / 10],
         speed: 0.38 + (seed % 5) * 0.055,
         scale: 0.72 + (seed % 4) * 0.08,
