@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireStaffUser } from "@/lib/auth/session"
+import { SelectorCategoriaAnimal } from "@/components/inventario/selector-categoria-animal"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 import {
@@ -249,13 +250,7 @@ export default async function AgregarAnimalPage() {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="animal-categoria" className="mb-1 block text-sm font-medium">Categoría</label>
-                  <select id="animal-categoria" name="categoria" className="w-full rounded-md border px-3 py-2">
-                    <option value="">Sin categoría</option>
-                    {categorias?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-                  </select>
-                </div>
+                <SelectorCategoriaAnimal categorias={categorias ?? []} />
 
                 <div>
                   <label className="mb-1 block text-sm font-medium">

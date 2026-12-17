@@ -6,6 +6,7 @@ import { useParams } from "next/navigation"
 import { ArrowRight, X } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { DialogoAjusteStock } from "@/components/inventario/dialogo-ajuste-stock"
+import { SelectorCategoriaAnimal, type AnimalCategoryOption } from "@/components/inventario/selector-categoria-animal"
 import {
   CampoTipoAguaAnimal,
   CamposCompatibilidad,
@@ -20,6 +21,7 @@ export default function EditarAnimalPage() {
   const [animal, setAnimal] = useState<any>(null)
   const [inventario, setInventario] = useState<any>(null)
   const [otrosAnimales, setOtrosAnimales] = useState<{ id: string; name: string; meta: unknown }[]>([])
+  const [categorias, setCategorias] = useState<AnimalCategoryOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -53,8 +55,16 @@ export default function EditarAnimalPage() {
         .order("name")
 
       if (otrosError) throw otrosError
+      const { data: categoriasAnimales, error: categoriasError } = await supabase
+        .from("categories")
+        .select("id, name")
+        .eq("type", "animal")
+        .eq("is_active", true)
+        .order("name")
+      if (categoriasError) throw categoriasError
 
       setOtrosAnimales(otrosData ?? [])
+      setCategorias(categoriasAnimales ?? [])
       setAnimal(animalData)
       setInventario(inventarioData)
     } catch (err: any) {
@@ -91,6 +101,7 @@ export default function EditarAnimalPage() {
       inventario={inventario}
       animalId={animalId}
       otrosAnimales={otrosAnimales}
+      categorias={categorias}
       onInventarioActualizado={refrescarInventario}
     />
   )
@@ -105,12 +116,14 @@ function FormularioAnimal({
   inventario,
   animalId,
   otrosAnimales,
+  categorias,
   onInventarioActualizado,
 }: {
   animal: any
   inventario: any
   animalId: string
   otrosAnimales: { id: string; name: string; meta: unknown }[]
+  categorias: AnimalCategoryOption[]
   onInventarioActualizado: () => void
 }) {
   const [saving, setSaving] = useState(false)
@@ -140,6 +153,10 @@ function FormularioAnimal({
 
     try {
       const formData = new FormData(e.currentTarget)
+      const categoria = String(formData.get("categoria") ?? "") || null
+      if (categoria && categoria !== animal.category_id && !categorias.some(({ id }) => id === categoria)) {
+        throw new Error("Seleccione una categoría válida para el animal.")
+      }
       const supabase = createClient()
 
       if (imagesChanged) {
@@ -166,6 +183,7 @@ function FormularioAnimal({
         .update({
           name: formData.get("nombre"),
           scientific_name: formData.get("nombreCientifico") || null,
+          category_id: categoria,
           description: formData.get("descripcion"),
           price: Number(formData.get("precio")),
           cost: Number(formData.get("costo")),
@@ -275,6 +293,8 @@ function FormularioAnimal({
                     className="w-full rounded-md border px-3 py-2"
                   />
                 </div>
+
+                <SelectorCategoriaAnimal categorias={categorias} categoriaActual={animal.category_id} />
 
                 <div>
                   <label className="mb-1 block text-sm font-medium">

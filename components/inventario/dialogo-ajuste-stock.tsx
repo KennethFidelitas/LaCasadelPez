@@ -1,5 +1,6 @@
 'use client'
 
+import { costaRicaDate } from '@/lib/costa-rica-time'
 import { useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -69,7 +70,7 @@ export function DialogoAjusteStock({ item, onAjusteRealizado, trigger }: Dialogo
   const [open, setOpen] = useState(false)
   const [tipo, setTipo] = useState<TipoAjuste>('entrada')
 
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Costa_Rica' })
+  const today = costaRicaDate()
 
   const entradaDefaults: EntradaItemValues = {
     quantity: '' as unknown as number,

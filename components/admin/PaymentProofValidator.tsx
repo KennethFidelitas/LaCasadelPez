@@ -3,6 +3,8 @@
 // components/admin/PaymentProofValidator.tsx
 // RF: Administrador valida comprobantes de pago y cambia estado de la orden
 
+import { COSTA_RICA_TIME_ZONE } from '@/lib/costa-rica-time'
+import { formatDateTime } from '@/lib/format'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useRef, useState } from 'react'
@@ -209,6 +211,7 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
                     </TableCell>
                     <TableCell data-label="Recibido" className="text-sm text-muted-foreground">
                       {new Date(proof.created_at).toLocaleString('es-CR', {
+                        timeZone: COSTA_RICA_TIME_ZONE,
                         day: '2-digit', month: '2-digit',
                         hour: '2-digit', minute: '2-digit',
                       })}
@@ -348,7 +351,7 @@ function ReviewDialog({
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Recibido</p>
-              <p>{new Date(proof.created_at).toLocaleString('es-CR')}</p>
+              <p>{formatDateTime(proof.created_at)}</p>
             </div>
             {proof.customer_notes && (
               <div className="col-span-2">
@@ -415,7 +418,7 @@ function ReviewDialog({
                 )}
                 {proof.validated_at && (
                   <p className="text-xs opacity-70">
-                    {new Date(proof.validated_at).toLocaleString('es-CR')}
+                    {formatDateTime(proof.validated_at)}
                   </p>
                 )}
               </div>

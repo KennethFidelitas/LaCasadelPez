@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate as formatCostaRicaDate } from '@/lib/format'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useState, useEffect } from "react"
 import Link from "next/link"
@@ -44,7 +45,7 @@ export default function ConsultarCreditosPage() {
   const saldoTotal = creditos.reduce((total, credito) => total + credito.balance, 0)
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("es-ES")
+    return formatCostaRicaDate(dateString)
   }
 
   const results = usePagination(creditosFiltrados, searchTerm)

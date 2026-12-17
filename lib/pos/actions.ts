@@ -1,5 +1,6 @@
 'use server'
 
+import { costaRicaDate, costaRicaDayEnd } from '@/lib/costa-rica-time'
 import { readPosSettings } from './settings-store'
 import { posTotals } from './settings'
 import { activeBorrowers } from '@/lib/customers/credit-access'
@@ -32,10 +33,6 @@ const posSaleSchema = z.object({
   customerId: z.string().uuid('Seleccioná un cliente válido.').nullish(),
   creditDueDate: z.string().date('Ingresá una fecha de vencimiento válida.').nullish(),
 })
-
-function todayInCostaRica() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Costa_Rica' }).format(new Date())
-}
 
 type CreditCustomerProfile = {
   id: string
@@ -337,7 +334,7 @@ export async function createPosSale(input: unknown) {
   if (credit > 0) {
     if (!payload.customerId) return { error: 'Seleccioná el cliente al que se le da el crédito.' }
     if (!payload.creditDueDate) return { error: 'Ingresá la fecha de vencimiento del crédito.' }
-    if (payload.creditDueDate < todayInCostaRica()) {
+    if (payload.creditDueDate < costaRicaDate()) {
       return { error: 'La fecha de vencimiento no puede ser anterior a hoy.' }
     }
   }
@@ -477,7 +474,7 @@ export async function createPosSale(input: unknown) {
           : `Venta a crédito en punto de venta, pedido #${order.order_number}.`,
         order_id: order.id,
         issued_by: user.id,
-        expires_at: `${payload.creditDueDate}T23:59:59.999Z`,
+        expires_at: costaRicaDayEnd(payload.creditDueDate!),
       })
       .select('id')
       .single()

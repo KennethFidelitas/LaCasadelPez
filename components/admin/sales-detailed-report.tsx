@@ -1,5 +1,6 @@
 'use client'
 
+import { costaRicaDate, costaRicaDayStart } from '@/lib/costa-rica-time'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -41,14 +42,14 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
 
   const filteredSales = useMemo(() => {
     if (invalidRange) return []
-    const start = startDate ? new Date(`${startDate}T00:00:00`) : null
-    const end = endDate ? new Date(`${endDate}T23:59:59.999`) : null
+    const start = startDate ? costaRicaDayStart(startDate) : null
+    const end = endDate ? costaRicaDayStart(endDate, 1) : null
     const normalizedQuery = query.trim().toLowerCase()
 
     return sales.filter((sale) => {
       const createdAt = new Date(sale.createdAt)
       if (start && createdAt < start) return false
-      if (end && createdAt > end) return false
+      if (end && createdAt >= end) return false
       if (channel !== 'all' && sale.channel !== channel) return false
       if (status !== 'all' && sale.status !== status) return false
       if (paymentStatus !== 'all' && sale.paymentStatus !== paymentStatus) return false
@@ -190,7 +191,7 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `reporte-ventas-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `reporte-ventas-${costaRicaDate()}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }
@@ -199,7 +200,7 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
   function handleExportPdf() {
     // RF: Exportar reporte a PDF — usamos una ventana de impresión dedicada
     // con CSS @media print que oculta filtros y controles.
-    const generatedDateStr = new Date().toLocaleString('es-CR')
+    const generatedDateStr = formatDateTime(new Date())
     const rows = filteredSales.map((sale) => `
       <tr>
         <td>${sale.orderNumber}</td>

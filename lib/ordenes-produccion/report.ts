@@ -1,3 +1,4 @@
+import { costaRicaDate, costaRicaDayStart, MS_PER_DAY } from '@/lib/costa-rica-time'
 import type { ProductionOrder, ProductionPaymentStatus, ProductionStatus } from '@/lib/types'
 
 type EstadoConteo = Record<ProductionStatus, number>
@@ -34,8 +35,6 @@ export type ReporteOrdenesProduccion = {
   cobrosPendientes: OrdenProduccionPlan[]
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
 const ESTADOS_INICIALES: EstadoConteo = {
   cotizado: 0,
   confirmado: 0,
@@ -52,20 +51,10 @@ const PAGOS_INICIALES: PagoConteo = {
   reembolsado: 0,
 }
 
-function startOfDay(date: Date) {
-  const copy = new Date(date)
-  copy.setHours(0, 0, 0, 0)
-  return copy
-}
-
 function daysBetween(from: Date, to: Date) {
-  return Math.floor((startOfDay(to).getTime() - startOfDay(from).getTime()) / MS_PER_DAY)
-}
-
-function addDays(date: Date, days: number) {
-  const copy = new Date(date)
-  copy.setDate(copy.getDate() + days)
-  return copy
+  const fromDay = costaRicaDayStart(costaRicaDate(from))
+  const toDay = costaRicaDayStart(costaRicaDate(to))
+  return (toDay.getTime() - fromDay.getTime()) / MS_PER_DAY
 }
 
 function getBaseScheduleDate(order: ProductionOrder) {
@@ -74,7 +63,7 @@ function getBaseScheduleDate(order: ProductionOrder) {
 
 function crearPlanOrden(order: ProductionOrder, today: Date): OrdenProduccionPlan {
   const baseDate = getBaseScheduleDate(order)
-  const estimatedDate = order.estimated_days ? addDays(baseDate, order.estimated_days) : null
+  const estimatedDate = order.estimated_days ? costaRicaDayStart(costaRicaDate(baseDate), order.estimated_days) : null
   const diasRestantes = estimatedDate ? daysBetween(today, estimatedDate) : null
 
   let prioridad: OrdenProduccionPlan['prioridad'] = 'sin_fecha'

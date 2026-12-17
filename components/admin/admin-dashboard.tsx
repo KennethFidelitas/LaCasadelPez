@@ -1,5 +1,6 @@
 'use client'
 
+import { costaRicaDate } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
@@ -451,10 +452,7 @@ export function AdminDashboard({
     const grouped: Record<string, number> = {}
 
     sales.forEach((sale) => {
-      const date = new Date(sale.createdAt).toLocaleDateString('es-CR', {
-        day: '2-digit',
-        month: '2-digit',
-      })
+      const date = costaRicaDate(sale.createdAt)
       grouped[date] = (grouped[date] ?? 0) + sale.total
     })
 
@@ -1378,7 +1376,7 @@ export function AdminDashboard({
                               <input
                                 id="pos-credit-due"
                                 type="date"
-                                min={new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Costa_Rica' }).format(new Date())}
+                                min={costaRicaDate()}
                                 value={creditDueDate}
                                 onChange={(event) => setCreditDueDate(event.target.value)}
                                 className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
@@ -2000,7 +1998,7 @@ export function AdminDashboard({
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart data={salesTimeline} margin={{ top: 16, right: 12, left: 0, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                          <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 12 }} />
+                          <XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5).split('-').reverse().join('/')} tick={{ fill: '#64748b', fontSize: 12 }} />
                           <YAxis tick={{ fill: '#64748b', fontSize: 12 }} />
                           <Tooltip
                             contentStyle={{ borderRadius: 12, borderColor: '#cbd5e1', backgroundColor: '#ffffff' }}

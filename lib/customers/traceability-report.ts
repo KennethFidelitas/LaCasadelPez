@@ -3,15 +3,17 @@
 // lib/customers/traceability-report.ts
 // RF-CL-0010: Reporte consolidado de trazabilidad de pedidos y pagos de un cliente
 
+import { costaRicaDayStart } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
+import { z } from 'zod'
 
 export interface TraceabilityFilters {
   userId?: string
   customerEmail?: string
-  dateFrom?: string  // ISO string
-  dateTo?: string    // ISO string
+  dateFrom?: string  // YYYY-MM-DD en Costa Rica
+  dateTo?: string    // YYYY-MM-DD en Costa Rica
 }
 
 export interface OrderTrace {
@@ -56,6 +58,13 @@ export async function getTraceabilityReport(
   if (!filters.userId && !filters.customerEmail) {
     return { data: null, error: 'Debés indicar el ID o email del cliente.' }
   }
+  const date = z.string().date().optional()
+  if (!date.safeParse(filters.dateFrom).success || !date.safeParse(filters.dateTo).success) {
+    return { data: null, error: 'Ingresá fechas válidas para el período.' }
+  }
+  if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) {
+    return { data: null, error: 'La fecha inicial debe ser anterior o igual a la fecha final.' }
+  }
 
   // ── Obtener perfil del cliente ────────────────────────────────────────────
   let profileQuery = supabase.from('profiles').select('*')
@@ -92,13 +101,10 @@ export async function getTraceabilityReport(
 
   // Filtro por período (Caso 3 del RF)
   if (filters.dateFrom) {
-    ordersQuery = ordersQuery.gte('created_at', filters.dateFrom)
+    ordersQuery = ordersQuery.gte('created_at', costaRicaDayStart(filters.dateFrom).toISOString())
   }
   if (filters.dateTo) {
-    // Incluir todo el día de cierre
-    const endOfDay = new Date(filters.dateTo)
-    endOfDay.setHours(23, 59, 59, 999)
-    ordersQuery = ordersQuery.lte('created_at', endOfDay.toISOString())
+    ordersQuery = ordersQuery.lt('created_at', costaRicaDayStart(filters.dateTo, 1).toISOString())
   }
 
   const { data: orders, error: ordersError } = await readAll(ordersQuery)
@@ -114,11 +120,9 @@ export async function getTraceabilityReport(
     .eq('user_id', profile.id)
     .order('created_at', { ascending: false })
 
-  if (filters.dateFrom) productionQuery = productionQuery.gte('created_at', filters.dateFrom)
+  if (filters.dateFrom) productionQuery = productionQuery.gte('created_at', costaRicaDayStart(filters.dateFrom).toISOString())
   if (filters.dateTo) {
-    const endOfDay = new Date(filters.dateTo)
-    endOfDay.setHours(23, 59, 59, 999)
-    productionQuery = productionQuery.lte('created_at', endOfDay.toISOString())
+    productionQuery = productionQuery.lt('created_at', costaRicaDayStart(filters.dateTo, 1).toISOString())
   }
 
   const { data: productionOrders } = await readAll(productionQuery)

@@ -1,5 +1,6 @@
 'use server'
 
+import { costaRicaDayStart } from '@/lib/costa-rica-time'
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
@@ -101,7 +102,9 @@ export async function registrarMuerteAnimal(
       reason: data.reason,
       notes: data.notes ?? null,
       recorded_by: user.id,
-      recorded_at: data.recorded_at,
+      recorded_at: /^\d{4}-\d{2}-\d{2}$/.test(data.recorded_at)
+        ? costaRicaDayStart(data.recorded_at).toISOString()
+        : data.recorded_at,
     })
 
     if (errorMuerte) {

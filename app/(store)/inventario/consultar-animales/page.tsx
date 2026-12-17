@@ -1,5 +1,7 @@
 "use client"
 
+import { costaRicaDate, costaRicaDayStart } from '@/lib/costa-rica-time'
+import { formatDate as formatCostaRicaDate } from '@/lib/format'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useState, useEffect } from "react"
@@ -70,19 +72,12 @@ export default function ConsultarInventarioAnimalesPage() {
       .filter(Boolean)
   ).size
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
-    const today = new Date()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-
-    if (date.toDateString() === today.toDateString()) {
-      return "Hoy"
-    } else if (date.toDateString() === yesterday.toDateString()) {
-      return "Ayer"
-    } else {
-      return date.toLocaleDateString("es-ES")
-    }
+  const formatDate = (date: string) => {
+    const day = costaRicaDate(date)
+    const today = costaRicaDate()
+    if (day === today) return "Hoy"
+    if (day === costaRicaDate(costaRicaDayStart(today, -1))) return "Ayer"
+    return formatCostaRicaDate(date)
   }
 
   const results = usePagination(animalesFiltrados, searchTerm)

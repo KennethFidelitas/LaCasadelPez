@@ -1,5 +1,6 @@
 'use client'
 
+import { formatDate } from '@/lib/format'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle, Droplet, Package, Settings, Waves } from 'lucide-react'
 import { toast } from 'sonner'
@@ -564,7 +565,7 @@ export function ArmaTuPeceraBuilder({ catalog }: { catalog: AquariumCatalog }) {
           </section>
 
           <footer className="text-xs text-muted-foreground">
-            Documento generado el {new Date().toLocaleDateString('es-CR')}.
+            Documento generado el {formatDate(new Date())}.
           </footer>
         </div>
       </div>

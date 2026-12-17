@@ -1,5 +1,6 @@
 'use client'
 
+import { costaRicaDate, mortalityDate } from '@/lib/costa-rica-time'
 import { useCallback, useRef, useTransition } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { Download, X } from 'lucide-react'
@@ -122,7 +123,7 @@ export function TablaHistorialMuertes({
     const encabezados = ['Fecha', 'Animal', 'Especie', 'Cantidad', 'Causa', 'Notas']
 
     const filas = registros.map((r) => [
-      r.recorded_at ? formatDate(r.recorded_at) : '—',
+      r.recorded_at ? formatDate(mortalityDate(r.recorded_at)) : '—',
       r.animals?.name ?? '—',
       r.animals?.scientific_name ?? '—',
       String(r.quantity),
@@ -140,7 +141,7 @@ export function TablaHistorialMuertes({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `historial-bajas-${new Date().toLocaleDateString('en-CA')}.csv`
+    a.download = `historial-bajas-${costaRicaDate()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -270,7 +271,7 @@ export function TablaHistorialMuertes({
                 return (
                   <TableRow key={r.id}>
                     <TableCell className="text-sm">
-                      {r.recorded_at ? formatDate(r.recorded_at) : '—'}
+                      {r.recorded_at ? formatDate(mortalityDate(r.recorded_at)) : '—'}
                     </TableCell>
                     <TableCell className="font-medium">
                       {r.animals?.name ?? '—'}

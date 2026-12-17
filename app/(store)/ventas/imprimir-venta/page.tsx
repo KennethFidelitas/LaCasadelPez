@@ -1,5 +1,7 @@
 "use client"
 
+import { costaRicaDate, costaRicaDayStart } from '@/lib/costa-rica-time'
+import { formatDate as formatCostaRicaDate } from '@/lib/format'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState } from "react"
@@ -96,16 +98,12 @@ export default function ImprimirVentasPage() {
     setFiltradas(filtered)
   }, [searchTerm, transactions])
 
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr)
-    const now = new Date()
-    const diff = now.getTime() - date.getTime()
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24))
-
-    if (days === 0) return "Hoy"
-    if (days === 1) return "Ayer"
-
-    return date.toLocaleDateString("es-ES")
+  const formatDate = (date: string) => {
+    const day = costaRicaDate(date)
+    const today = costaRicaDate()
+    if (day === today) return "Hoy"
+    if (day === costaRicaDate(costaRicaDayStart(today, -1))) return "Ayer"
+    return formatCostaRicaDate(date)
   }
 
   const formatMoney = (amount: number) => {

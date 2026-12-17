@@ -1,5 +1,6 @@
 'use client'
 
+import { costaRicaDate } from '@/lib/costa-rica-time'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm, Controller } from 'react-hook-form'
@@ -46,7 +47,7 @@ export function FormularioRegistro({ animales }: FormularioRegistroProps) {
   const router = useRouter()
   const [comboboxAbierto, setComboboxAbierto] = useState(false)
 
-  const today = new Date().toLocaleDateString('en-CA')
+  const today = costaRicaDate()
 
   const {
     register,

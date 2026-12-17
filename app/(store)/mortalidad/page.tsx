@@ -1,5 +1,7 @@
 'use client'
 
+import { costaRicaDate, costaRicaDayStart, mortalityDate } from '@/lib/costa-rica-time'
+import { formatDate } from '@/lib/format'
 import { readAll } from '@/lib/supabase/read-all'
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -37,10 +39,6 @@ const COLORS = ['#006f95', '#0ea5e9', '#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe'
 
 type Range = '7d' | '30d' | '90d' | '1y'
 
-function subDays(d: Date, n: number) {
-  const r = new Date(d); r.setDate(r.getDate() - n); return r
-}
-
 export default function MortalidadPage() {
   const [records, setRecords] = useState<MortalityRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,7 +49,10 @@ export default function MortalidadPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const since = subDays(new Date(), rangeMap[range]).toLocaleDateString('sv-SE', { timeZone: 'America/Costa_Rica' }) + 'T00:00:00Z'
+    const today = costaRicaDate()
+    const firstDay = costaRicaDate(costaRicaDayStart(today, 1 - rangeMap[range]))
+    // The lower bound includes legacy date-only records saved at UTC midnight.
+    const since = firstDay + 'T00:00:00Z'
 
     const { data, error } = await readAll(supabase
       .from('animal_mortality')
@@ -60,11 +61,15 @@ export default function MortalidadPage() {
         animals!inner(name)
       `)
       .gte('recorded_at', since)
+      .lt('recorded_at', costaRicaDayStart(today, 1).toISOString())
       .order('recorded_at', { ascending: true }))
 
     if (!error && data) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setRecords(data.map((r: any) => ({
+      setRecords(data.filter((row) => {
+        const day = mortalityDate(row.recorded_at)
+        return day >= firstDay && day <= today
+      }).map((r: any) => ({
         id: r.id,
         recorded_at: r.recorded_at,
         quantity: r.quantity,
@@ -83,10 +88,12 @@ export default function MortalidadPage() {
   // Timeline por día
   const timelineMap: Record<string, number> = {}
   records.forEach(r => {
-    const day = r.recorded_at.slice(0, 10)
+    const day = mortalityDate(r.recorded_at)
     timelineMap[day] = (timelineMap[day] ?? 0) + r.quantity
   })
-  const timeline: TimelinePoint[] = Object.entries(timelineMap).map(([date, total]) => ({ date, total }))
+  const timeline: TimelinePoint[] = Object.keys(timelineMap).sort().map((date) => ({
+    date, total: timelineMap[date],
+  }))
 
   // Por especie
   const speciesMap: Record<string, number> = {}
@@ -299,7 +306,7 @@ export default function MortalidadPage() {
                     {[...records].reverse().slice(0, 10).map(r => (
                       <tr key={r.id} className="border-b last:border-0 hover:bg-slate-50">
                         <td className="px-4 py-3 text-slate-500">
-                          {new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' })}
+                          {formatDate(mortalityDate(r.recorded_at))}
                         </td>
                         <td className="px-4 py-3 font-medium">{r.animal_name}</td>
                         <td className="px-4 py-3 text-center">

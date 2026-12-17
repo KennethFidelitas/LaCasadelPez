@@ -1,3 +1,5 @@
+import { costaRicaDateOptions } from './costa-rica-time'
+
 /**
  * Format a price in Costa Rican Colones
  */
@@ -15,7 +17,7 @@ export function formatPrice(price: number): string {
  */
 export function formatDate(date: string | Date): string {
   return new Intl.DateTimeFormat('es-CR', {
-    timeZone: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? 'UTC' : 'America/Costa_Rica',
+    ...costaRicaDateOptions(date),
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -27,7 +29,7 @@ export function formatDate(date: string | Date): string {
  */
 export function formatDateTime(date: string | Date): string {
   return new Intl.DateTimeFormat('es-CR', {
-    timeZone: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? 'UTC' : 'America/Costa_Rica',
+    ...costaRicaDateOptions(date),
     year: 'numeric',
     month: 'long',
     day: 'numeric',

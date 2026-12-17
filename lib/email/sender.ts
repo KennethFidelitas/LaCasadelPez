@@ -3,6 +3,7 @@
 // RF-ID-010: alertas de stock bajo, orden cancelada, error crítico
 // RF-CL-002: credenciales de acceso para clientes
 
+import { formatDateTime } from '@/lib/format'
 import { deliver as sendEmail } from './transport'
 import { getSiteUrl } from '@/lib/site-url'
 
@@ -54,7 +55,7 @@ function baseTemplate(content: string, title: string): string {
     </div>
     <div class="body">${content}</div>
     <div class="footer">
-      La Casa del Pez &nbsp;·&nbsp; ${new Date().toLocaleString('es-CR')} &nbsp;·&nbsp; Mensaje automático, no respondas este correo.
+      La Casa del Pez &nbsp;·&nbsp; ${formatDateTime(new Date())} &nbsp;·&nbsp; Mensaje automático, no respondas este correo.
     </div>
   </div>
 </body>
@@ -264,7 +265,7 @@ export async function sendCriticalErrorAlert(params: {
   context?: string
   occurredAt?: Date
 }): Promise<SendResult> {
-  const timestamp = (params.occurredAt ?? new Date()).toLocaleString('es-CR')
+  const timestamp = formatDateTime(params.occurredAt ?? new Date())
 
   const html = baseTemplate(`
     <div class="alert-box alert-red">

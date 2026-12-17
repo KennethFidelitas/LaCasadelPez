@@ -1,5 +1,6 @@
 "use client"
 
+import { COSTA_RICA_TIME_ZONE } from '@/lib/costa-rica-time'
 import { usePagination } from '@/components/admin/use-pagination'
 import { readAll } from '@/lib/supabase/read-all'
 import { useState, useEffect, useMemo } from "react"
@@ -41,6 +42,7 @@ export default function ImprimirReporteInventarioPage() {
 
   const [fechaGeneracion] = useState(() =>
     new Date().toLocaleDateString("es-CR", {
+      timeZone: COSTA_RICA_TIME_ZONE,
       year: "numeric",
       month: "long",
       day: "numeric",

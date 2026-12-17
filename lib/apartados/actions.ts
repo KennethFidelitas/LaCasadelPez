@@ -8,6 +8,7 @@
 // Un archivo 'use server' solo puede exportar funciones async; los tipos y
 // constantes del módulo viven en ./types.ts.
 
+import { MS_PER_DAY } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -43,8 +44,7 @@ export async function crearApartado(input: CreateApartadoInput): Promise<Apartad
   const { user } = await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
-  const expires_at = new Date()
-  expires_at.setDate(expires_at.getDate() + values.expires_days)
+  const expires_at = new Date(Date.now() + values.expires_days * MS_PER_DAY)
 
   const { data, error } = await supabase
     .from('apartados')

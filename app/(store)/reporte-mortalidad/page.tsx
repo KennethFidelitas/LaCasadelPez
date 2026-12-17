@@ -1,5 +1,7 @@
 'use client'
 
+import { costaRicaDate, costaRicaDayStart, mortalityDate } from '@/lib/costa-rica-time'
+import { formatDate } from '@/lib/format'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState, useCallback, useRef } from 'react'
@@ -54,11 +56,9 @@ export default function ReporteMortalidadPage() {
       `)
       .order('recorded_at', { ascending: false })
 
+    // Include old date-only entries at UTC midnight, then filter by their calendar date.
     if (desde) query = query.gte('recorded_at', desde + 'T00:00:00Z')
-    if (hasta) {
-      const siguienteDia = new Date(Date.parse(hasta + 'T00:00:00Z') + 86_400_000)
-      query = query.lt('recorded_at', siguienteDia.toISOString())
-    }
+    if (hasta) query = query.lt('recorded_at', costaRicaDayStart(hasta, 1).toISOString())
 
     const { data, error } = await readAll(query)
 
@@ -75,6 +75,10 @@ export default function ReporteMortalidadPage() {
         sku: r.animals?.sku ?? '—',
       }))
 
+      rows = rows.filter(({ recorded_at }) => {
+        const day = mortalityDate(recorded_at)
+        return (!desde || day >= desde) && (!hasta || day <= hasta)
+      })
       if (speciesFilter)
         rows = rows.filter(r => r.animal_name.toLowerCase().includes(speciesFilter.toLowerCase()))
       if (reasonFilter)
@@ -100,7 +104,7 @@ export default function ReporteMortalidadPage() {
   const handleExportCSV = () => {
     const headers = ['Fecha', 'Especie', 'SKU', 'Cantidad', 'Causa', 'Notas']
     const rows = records.map(r => [
-      new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' }),
+      formatDate(mortalityDate(r.recorded_at)),
       r.animal_name,
       r.sku,
       r.quantity,
@@ -112,7 +116,7 @@ export default function ReporteMortalidadPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `reporte-mortalidad-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `reporte-mortalidad-${costaRicaDate()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -219,7 +223,7 @@ export default function ReporteMortalidadPage() {
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">La Casa del Pez — Reporte de Mortalidad</h2>
                   <p className="text-sm text-slate-500 mt-0.5">
-                    Generado: {new Date().toLocaleDateString('es-CR', { dateStyle: 'full', timeZone: 'America/Costa_Rica' })}
+                    Generado: {formatDate(new Date())}
                     {hasFilters && ' · Filtros aplicados'}
                   </p>
                 </div>
@@ -268,7 +272,7 @@ export default function ReporteMortalidadPage() {
                     {results.rows.map(r => (
                       <tr key={r.id} className="border-b last:border-0 hover:bg-slate-50">
                         <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                          {new Date(r.recorded_at).toLocaleDateString('es-CR', { timeZone: 'UTC' })}
+                          {formatDate(mortalityDate(r.recorded_at))}
                         </td>
                         <td className="px-4 py-3 font-medium">{r.animal_name}</td>
                         <td className="px-4 py-3 text-slate-500">{r.sku}</td>

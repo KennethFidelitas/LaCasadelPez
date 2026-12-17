@@ -1,3 +1,4 @@
+import { costaRicaDate } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import 'server-only'
 
@@ -86,17 +87,6 @@ function mapPaymentMethod(method: string | null | undefined): string {
   if (method === 'sinpe') return 'SINPE Móvil'
   if (method === 'transferencia') return 'Transferencia'
   return 'No definido'
-}
-
-function isSameLocalDay(dateValue: string): boolean {
-  const today = new Date()
-  const target = new Date(dateValue)
-
-  return (
-    today.getFullYear() === target.getFullYear() &&
-    today.getMonth() === target.getMonth() &&
-    today.getDate() === target.getDate()
-  )
 }
 
 const SALE_ORDER_SELECT = 'id, order_number, user_id, customer_email, total, status, payment_status, source, created_at, notes, profile:profiles(email, first_name, last_name)'
@@ -268,9 +258,10 @@ export async function getSalesDashboardData(): Promise<{
     } satisfies PosSaleRecord
   }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
+  const today = costaRicaDate()
   const todaysSales = sales.filter(
     // Una venta fiada en caja es una venta del día aunque su pago siga pendiente en Créditos.
-    (sale) => isSameLocalDay(sale.createdAt) && sale.status !== 'Cancelado' &&
+    (sale) => costaRicaDate(sale.createdAt) === today && sale.status !== 'Cancelado' &&
       (sale.paymentStatus === 'Pagado' || (sale.channel === 'POS' && sale.paymentMethod === 'Credito')),
   )
 

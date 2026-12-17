@@ -11,11 +11,9 @@ import { Badge } from '@/components/ui/display/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/display/card'
 import { Input } from '@/components/ui/forms/input'
 import { getTraceabilityReport, type TraceabilityReportData } from '@/lib/customers/traceability-report'
-import { formatPrice } from '@/lib/format'
+import { formatPrice, formatDate as fmtDate, formatDateTime as fmtDateTime } from '@/lib/format'
 
 const fmt = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC' })
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('es-CR')
-const fmtDateTime = (iso: string) => new Date(iso).toLocaleString('es-CR')
 
 export function TraceabilityReport() {
   const [email, setEmail] = useState('')

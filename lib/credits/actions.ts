@@ -1,5 +1,6 @@
 'use server'
 
+import { costaRicaDate, costaRicaDayEnd } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import { readPosSettings } from '@/lib/pos/settings-store'
 import { activeBorrowers } from '@/lib/customers/credit-access'
@@ -43,19 +44,15 @@ function profileLabel(profile?: ProfileRow | null) {
   return fullName || profile.email || 'Cliente sin nombre'
 }
 
-function todayInCostaRica() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Costa_Rica' }).format(new Date())
-}
-
 function mapStatus(balance: number, dueDate: string): CreditStatus {
   if (balance <= 0) return 'Pagado'
-  if (dueDate && dueDate < todayInCostaRica()) return 'Vencido'
+  if (dueDate && dueDate < costaRicaDate()) return 'Vencido'
   return 'Activo'
 }
 
 function dateInputValue(value: string | null | undefined) {
   if (!value) return ''
-  return value.slice(0, 10)
+  return costaRicaDate(value)
 }
 
 async function requireStaffUser(write = false) {
@@ -181,7 +178,7 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
       if (error) return { ok: false, message: error.message }
       currentCredit = data
     }
-    if (payload.dueDate && payload.dueDate < todayInCostaRica() && payload.dueDate !== dateInputValue(currentCredit?.expires_at)) {
+    if (payload.dueDate && payload.dueDate < costaRicaDate() && payload.dueDate !== dateInputValue(currentCredit?.expires_at)) {
       return { ok: false, message: 'La fecha de vencimiento no puede ser anterior a hoy.' }
     }
 
@@ -204,7 +201,7 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
           balance,
           description: payload.notes || null,
           issued_by: issuedBy,
-          expires_at: payload.dueDate ? `${payload.dueDate}T23:59:59.999Z` : null,
+          expires_at: payload.dueDate ? costaRicaDayEnd(payload.dueDate) : null,
         })
         .eq('id', payload.id)
         .eq('amount', currentCredit.amount)
@@ -234,7 +231,7 @@ export async function saveCredit(input: unknown): Promise<{ ok: true } | { ok: f
       type: 'issued',
       description: payload.notes || null,
       issued_by: issuedBy,
-      expires_at: payload.dueDate ? `${payload.dueDate}T23:59:59.999Z` : null,
+      expires_at: payload.dueDate ? costaRicaDayEnd(payload.dueDate) : null,
     })
 
     if (error) return { ok: false, message: error.message }

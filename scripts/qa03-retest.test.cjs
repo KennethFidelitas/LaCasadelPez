@@ -25,6 +25,46 @@ test('Costa Rica mantiene el vencimiento y convierte la hora UTC', () => {
   assert.match(fmt.formatDateTime('2026-12-11T18:40:00Z'), /12:40/)
 })
 
+test('Los días de Costa Rica abarcan de 06:00 UTC a 06:00 UTC del día siguiente', () => {
+  const { costaRicaDate, costaRicaDayStart, costaRicaDayEnd, mortalityDate } = load('lib/costa-rica-time')
+  const day = '2026-12-31'
+  assert.equal(costaRicaDayStart(day).toISOString(), '2026-12-31T06:00:00.000Z')
+  assert.equal(costaRicaDayStart(day, 1).toISOString(), '2027-01-01T06:00:00.000Z')
+  assert.equal(costaRicaDayEnd(day), '2027-01-01T05:59:59.999Z')
+  assert.equal(costaRicaDate('2027-01-01T05:59:59.999Z'), day)
+  assert.equal(costaRicaDate('2027-01-01T06:00:00.000Z'), '2027-01-01')
+  assert.equal(mortalityDate('2026-12-31T00:00:00+00:00'), day)
+  assert.equal(mortalityDate('2026-12-31T06:00:00+00:00'), day)
+  assert.equal(mortalityDate('2027-01-01T05:30:00+00:00'), day)
+})
+
+test('El total de ventas del día usa la medianoche de Costa Rica', async () => {
+  const time = load('lib/costa-rica-time')
+  const orders = [
+    { id: 'previous', created_at: '2026-12-31T05:59:00Z', total: 2000 },
+    { id: 'today', created_at: '2026-12-31T06:00:00Z', total: 3000 },
+    { id: 'evening', created_at: '2027-01-01T05:59:00Z', total: 5000 },
+    { id: 'tomorrow', created_at: '2027-01-01T06:00:00Z', total: 7000 },
+  ].map(order => ({ ...order, status: 'confirmado', payment_status: 'pagado', source: 'pos' }))
+  const { getSalesDashboardData } = load('lib/pos/data', {
+    '@/lib/costa-rica-time': { costaRicaDate: (value = '2027-01-01T05:30:00Z') => time.costaRicaDate(value) },
+    '@/lib/supabase/server': { createClient: () => ({
+      from(table) {
+        return {
+          select() { return this },
+          order() { return this },
+          not() { return this },
+          range() { return { data: table === 'orders' ? orders : [], error: null } },
+        }
+      },
+    }) },
+  })
+
+  const { summary } = await getSalesDashboardData()
+  assert.equal(summary.totalSalesToday, 8000)
+  assert.equal(summary.transactionsToday, 2)
+})
+
 const id = '00000000-0000-4000-8000-000000000001'
 const profile = {id, email:'qa@example.org', role:'customer'}
 const db = {

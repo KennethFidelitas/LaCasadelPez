@@ -1,3 +1,4 @@
+import { costaRicaDate } from '@/lib/costa-rica-time'
 import Link from 'next/link'
 import { Fish, MapPin, Phone, Mail, Clock, Map, Navigation } from 'lucide-react'
 import { SocialLinks } from '@/components/store/social-links'
@@ -177,7 +178,7 @@ export async function StoreFooter() {
 
         <div className="mt-12 border-t border-border pt-8">
           <p className="text-center text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} Acuario La Casa del Pez. Todos los derechos reservados.
+            &copy; {costaRicaDate().slice(0, 4)} Acuario La Casa del Pez. Todos los derechos reservados.
           </p>
         </div>
       </div>
