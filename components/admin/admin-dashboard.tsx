@@ -42,6 +42,8 @@ import {
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { CreditManagement } from '@/components/admin/credit-management'
+import { CustomerPicker } from '@/components/admin/customer-picker'
+import type { CreditCustomerOption } from '@/lib/credits/types'
 import { CustomerContactControls } from '@/components/admin/customer-contact-controls'
 import { GestionApartados } from '@/components/admin/GestionApartados'
 import { DialogoAjusteStock } from '@/components/inventario/dialogo-ajuste-stock'
@@ -290,7 +292,7 @@ export function AdminDashboard({
 >('efectivo')
   const [cashReceived, setCashReceived] = useState(0)
   const [cardAmount, setCardAmount] = useState(0)
-  const [creditCustomers, setCreditCustomers] = useState<Array<{ id: string; label: string; email: string | null }> | null>(null)
+  const [creditCustomers, setCreditCustomers] = useState<CreditCustomerOption[] | null>(null)
   const [creditCustomersError, setCreditCustomersError] = useState<string | null>(null)
   const [creditCustomerId, setCreditCustomerId] = useState('')
   const [creditDueDate, setCreditDueDate] = useState('')
@@ -1319,22 +1321,16 @@ export function AdminDashboard({
                               <label htmlFor="pos-credit-customer" className="text-sm text-muted-foreground">
                                 Cliente
                               </label>
-                              <select
-                                id="pos-credit-customer"
-                                value={creditCustomerId}
-                                onChange={(event) => setCreditCustomerId(event.target.value)}
-                                disabled={creditCustomers === null}
-                                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm"
-                              >
-                                <option value="">
-                                  {creditCustomers === null ? 'Cargando clientes…' : 'Seleccioná un cliente'}
-                                </option>
-                                {(creditCustomers ?? []).map((customer) => (
-                                  <option key={customer.id} value={customer.id}>
-                                    {customer.label}{customer.email ? ` (${customer.email})` : ''}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="mt-1">
+                                <CustomerPicker
+                                  id="pos-credit-customer"
+                                  customers={creditCustomers ?? []}
+                                  value={creditCustomerId}
+                                  onChange={setCreditCustomerId}
+                                  loading={creditCustomers === null && !creditCustomersError}
+                                  error={creditCustomersError}
+                                />
+                              </div>
                               {creditCustomersError ? (
                                 <p className="mt-1 text-xs text-destructive">{creditCustomersError}</p>
                               ) : creditCustomers !== null && creditCustomers.length === 0 ? (

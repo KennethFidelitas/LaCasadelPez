@@ -1,6 +1,7 @@
 'use client'
 
 import { usePagination } from '@/components/admin/use-pagination'
+import { CustomerPicker } from '@/components/admin/customer-picker'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { Activity, Bell, CreditCard, FilePenLine, Search, Trash2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,6 +31,7 @@ export function CreditManagement() {
   const [credits, setCredits] = useState<CreditItem[]>([])
   const [customers, setCustomers] = useState<CreditCustomerOption[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [creditSearch, setCreditSearch] = useState('')
   const [editingCreditId, setEditingCreditId] = useState<string | null>(null)
   const [creditForm, setCreditForm] = useState(initialFormState)
@@ -48,7 +50,9 @@ export function CreditManagement() {
         setCustomers(data.customers)
       } catch (error) {
         if (!cancelled) {
-          toast.error(error instanceof Error ? error.message : 'No se pudieron cargar los créditos.')
+          const message = error instanceof Error ? error.message : 'No se pudieron cargar los créditos.'
+          setLoadError(message)
+          toast.error(message)
         }
       } finally {
         if (!cancelled) setIsLoading(false)
@@ -208,21 +212,15 @@ export function CreditManagement() {
           <CardContent className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
-                <label className="text-sm font-medium text-foreground">Cliente</label>
-                <select
+                <label htmlFor="credit-customer" className="text-sm font-medium text-foreground">Cliente</label>
+                <CustomerPicker
+                  id="credit-customer"
+                  customers={customers}
                   value={creditForm.customerId}
-                  onChange={(event) => handleCreditFieldChange('customerId', event.target.value)}
-                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                  disabled={customers.length === 0}
-                >
-                  <option value="">Seleccionar cliente</option>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.label}
-                      {customer.email ? ` · ${customer.email}` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(id) => handleCreditFieldChange('customerId', id)}
+                  loading={isLoading}
+                  error={loadError}
+                />
               </div>
               <div className="grid gap-2">
                 <label className="text-sm font-medium text-foreground">Monto del crédito</label>

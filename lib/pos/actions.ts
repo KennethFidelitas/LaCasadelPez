@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { descontarStock, devolverStock, StockInsuficienteError } from '@/lib/inventario/stock-pedidos'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { readAll } from '@/lib/supabase/read-all'
 
 const posSaleItemSchema = z.object({
   id: z.string().uuid(),
@@ -142,11 +143,11 @@ export async function getPosCreditCustomers() {
   const supabase = await createClient()
   await requirePosStaff(supabase)
 
-  const { data, error } = await createAdminClient()
+  const { data, error } = await readAll(createAdminClient()
     .from('profiles')
     .select('id, email, first_name, last_name')
     .eq('role', 'customer')
-    .order('first_name', { ascending: true })
+    .order('first_name', { ascending: true }))
 
   if (error) throw new Error(error.message)
 
