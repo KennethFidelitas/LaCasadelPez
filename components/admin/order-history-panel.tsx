@@ -1,6 +1,7 @@
 'use client'
 
 import { usePagination } from '@/components/admin/use-pagination'
+import { normalizeText } from '@/lib/aquarium-data'
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Printer } from 'lucide-react'
@@ -42,8 +43,10 @@ export function OrderHistoryPanel({
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
   const [, startTransition] = useTransition()
   const [search, setSearch] = useState('')
+  const customerQuery = normalizeText(search).replace(/\s+/g, ' ')
   const query = search.trim().replace(/^(#|tx\s+)/i, '').toLowerCase()
   const matchingOrders = orders.filter((order) =>
+    normalizeText(order.customer).replace(/\s+/g, ' ').includes(customerQuery) ||
     [order.orderNumber, order.transactionNumber].some((number) =>
       number?.toLowerCase().includes(query),
     ),
@@ -104,8 +107,8 @@ export function OrderHistoryPanel({
         <CardContent>
           <Input
             type="search"
-            aria-label="Buscar por número de pedido o transacción"
-            placeholder="Buscar por número de pedido o transacción"
+            aria-label="Buscar por cliente, pedido o transacción"
+            placeholder="Buscar por cliente, pedido o transacción"
             className="mb-4"
             value={search}
             onChange={(event) => setSearch(event.target.value)}

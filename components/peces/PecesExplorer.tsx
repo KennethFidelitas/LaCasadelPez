@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { FilterSidebar } from '@/components/peces/FilterSidebar'
 import { ProductGrid } from '@/components/peces/ProductGrid'
+import { CatalogSearchForm } from '@/components/store/catalog-search-form'
+import { normalizeText } from '@/lib/aquarium-data'
 import type { FiltrosState } from '@/components/peces/types'
 import type { Animal, Category } from '@/lib/types'
 
@@ -28,9 +30,15 @@ export function PecesExplorer({ animales, categorias, precioMin, precioMax }: Pe
 
   const [filtros, setFiltros] = useState<FiltrosState>(filtrosIniciales)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [busqueda, setBusqueda] = useState('')
+  const [consulta, setConsulta] = useState('')
 
   const productosFiltrados = useMemo(() => {
     let result = animales.filter((animal) => {
+      if (consulta && ![animal.name, animal.scientific_name, animal.description].some(
+        (text) => text && normalizeText(text).includes(consulta),
+      )) return false
+
       if (
         filtros.categorias.length > 0 &&
         (!animal.category_id || !filtros.categorias.includes(animal.category_id))
@@ -72,9 +80,13 @@ export function PecesExplorer({ animales, categorias, precioMin, precioMax }: Pe
     }
 
     return result
-  }, [animales, filtros])
+  }, [animales, filtros, consulta])
 
-  const limpiarFiltros = () => setFiltros(filtrosIniciales)
+  const limpiarFiltros = () => {
+    setFiltros(filtrosIniciales)
+    setBusqueda('')
+    setConsulta('')
+  }
 
   const hayFiltrosActivos =
     filtros.categorias.length > 0 ||
@@ -104,6 +116,18 @@ export function PecesExplorer({ animales, categorias, precioMin, precioMax }: Pe
         <p className="mt-1 text-sm text-muted-foreground">
           Explora nuestra colección de peces tropicales, invertebrados y plantas para tu acuario.
         </p>
+      </div>
+
+      <div className="mb-4 max-w-md">
+        <CatalogSearchForm
+          label="Buscar peces"
+          value={busqueda}
+          onChange={setBusqueda}
+          onSubmit={(event) => {
+            event.preventDefault()
+            setConsulta(normalizeText(busqueda))
+          }}
+        />
       </div>
 
       {/* Botón de filtros — solo visible para los móviles */}
@@ -139,7 +163,7 @@ export function PecesExplorer({ animales, categorias, precioMin, precioMax }: Pe
         {/* Grid de productos */}
         <ProductGrid
           productos={productosFiltrados}
-          claveFiltros={JSON.stringify(filtros)}
+          claveFiltros={JSON.stringify([filtros, consulta])}
           ordenar={filtros.ordenar}
           onOrdenarChange={(ordenar) => setFiltros((prev) => ({ ...prev, ordenar }))}
           onLimpiarFiltros={limpiarFiltros}

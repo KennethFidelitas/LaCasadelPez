@@ -1,6 +1,7 @@
-import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { requireStaffUser } from "@/lib/auth/session"
 import { redirect } from "next/navigation"
+import { z } from "zod"
 import {
   CampoTipoAguaAnimal,
   CamposCompatibilidad,
@@ -12,6 +13,10 @@ const ANIMAL_IMAGES_BUCKET = "animal-images"
 const MAX_IMAGES = 5
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
+
+function consultarCategoriasAnimales(supabase: Awaited<ReturnType<typeof requireStaffUser>>["supabase"]) {
+  return supabase.from("categories").select("id, name").eq("type", "animal").eq("is_active", true)
+}
 
 function fileExtension(file: File) {
   const extension = file.name.split(".").pop()?.toLowerCase()
@@ -27,6 +32,7 @@ async function registrarAnimal(formData: FormData) {
 
   const nombre = formData.get("nombre") as string
   const nombreCientifico = formData.get("nombreCientifico") as string
+  const categoria = String(formData.get("categoria") ?? "").trim()
   const descripcion = formData.get("descripcion") as string
   const precio = Number(formData.get("precio"))
   const costo = Number(formData.get("costo"))
@@ -61,7 +67,12 @@ async function registrarAnimal(formData: FormData) {
 
   if (!convivencia.agua) throw new Error("Seleccione el tipo de agua del animal.")
 
-  const supabase = await createClient()
+  const { supabase } = await requireStaffUser("/inventario/agregar-animal")
+  if (categoria) {
+    if (!z.string().uuid().safeParse(categoria).success) throw new Error("Seleccione una categoría válida.")
+    const { data, error } = await consultarCategoriasAnimales(supabase).eq("id", categoria).maybeSingle()
+    if (error || !data) throw new Error("La categoría seleccionada no está disponible para animales.")
+  }
   const storage = createAdminClient()
   const uploadedPaths: string[] = []
 
@@ -127,6 +138,7 @@ async function registrarAnimal(formData: FormData) {
     name: nombre,
     slug: slug,
     scientific_name: nombreCientifico || null,
+    category_id: categoria || null,
     description: descripcion,
     price: precio,
     cost: costo,
@@ -179,8 +191,13 @@ async function registrarAnimal(formData: FormData) {
 }
 
 export default async function AgregarAnimalPage() {
-  const { data, error } = await createAdminClient().from("animals").select("id, name, meta").order("name")
+  const { supabase } = await requireStaffUser("/inventario/agregar-animal")
+  const [{ data, error }, { data: categorias, error: categoriasError }] = await Promise.all([
+    createAdminClient().from("animals").select("id, name, meta").order("name"),
+    consultarCategoriasAnimales(supabase).order("name"),
+  ])
   if (error) throw new Error(error.message)
+  if (categoriasError) throw new Error("No se pudieron cargar las categorías de animales.")
   const animales = data.map(({ id, name, meta }) => ({ id, name, agua: readAnimalAquariumData(meta).agua }))
 
   return (
@@ -230,6 +247,14 @@ export default async function AgregarAnimalPage() {
                     placeholder="Ej: Betta splendens"
                     className="w-full rounded-md border px-3 py-2"
                   />
+                </div>
+
+                <div>
+                  <label htmlFor="animal-categoria" className="mb-1 block text-sm font-medium">Categoría</label>
+                  <select id="animal-categoria" name="categoria" className="w-full rounded-md border px-3 py-2">
+                    <option value="">Sin categoría</option>
+                    {categorias?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
                 </div>
 
                 <div>

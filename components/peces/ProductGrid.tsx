@@ -64,16 +64,16 @@ export function ProductGrid({
             <Fish className="h-8 w-8 text-foreground/20" />
           </div>
           <h3 className="mt-4 text-sm font-medium text-foreground">
-            No encontramos productos con esos filtros
+            No encontramos productos con esa búsqueda o filtros
           </h3>
           <p className="mt-1 text-xs text-foreground/50">
-            Intenta ajustar o eliminar algunos filtros para ver más resultados.
+            Intenta cambiar la búsqueda o ajustar los filtros.
           </p>
           <button
             onClick={onLimpiarFiltros}
             className="mt-4 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
           >
-            Limpiar filtros
+            Limpiar búsqueda y filtros
           </button>
         </div>
       ) : (

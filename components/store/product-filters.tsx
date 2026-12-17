@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
-import { Search, X, SlidersHorizontal } from 'lucide-react'
+import { X, SlidersHorizontal } from 'lucide-react'
 import { useState, useTransition, useCallback } from 'react'
 import { Button } from '@/components/ui/actions/button'
-import { Input } from '@/components/ui/forms/input'
+import { CatalogSearchForm } from '@/components/store/catalog-search-form'
 import type { Category } from '@/lib/types'
 
 interface ProductFiltersProps {
@@ -92,21 +92,7 @@ export function ProductFilters({
       {/* Search */}
       <div>
         <h3 className="mb-3 text-sm font-semibold text-foreground">Buscar</h3>
-        <form onSubmit={handleSearchSubmit} className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Buscar productos..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <Button type="submit" size="icon" disabled={isPending}>
-            <Search className="h-4 w-4" />
-          </Button>
-        </form>
+        <CatalogSearchForm label="Buscar productos" value={search} onChange={setSearch} onSubmit={handleSearchSubmit} disabled={isPending} />
       </div>
 
       {/* Categories */}

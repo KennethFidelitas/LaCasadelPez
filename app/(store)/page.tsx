@@ -36,10 +36,10 @@ export default async function HomePage() {
   const { data: categories } = await supabase
     .from('categories')
     .select('*')
+    .eq('type', 'product')
     .eq('is_active', true)
     .is('parent_id', null)
     .order('display_order', { ascending: true })
-    .limit(6)
 
   return (
     <div className="flex flex-col">

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle, Package, Settings } from 'lucide-react'
+import { CheckCircle, Droplet, Package, Settings, Waves } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/actions/button'
 import { TANK_SIZES } from '@/lib/aquarium-data'
@@ -936,8 +936,8 @@ function ModeCard({ mode, selected, onClick }: { mode: AquariumMode; selected: b
 
 function WaterTypeCard({ type, selected, onClick }: { type: WaterType; selected: boolean; onClick: () => void }) {
   const config = {
-    dulce: { icon: '💧', label: 'Agua Dulce', description: 'Lagos, ríos y estanques. Gran variedad de especies tropicales coloridas.' },
-    salada: { icon: '🌊', label: 'Agua Salada', description: 'Ecosistemas de arrecife. Peces exóticos de alto impacto visual.' },
+    dulce: { Icon: Droplet, label: 'Agua Dulce', description: 'Lagos, ríos y estanques. Gran variedad de especies tropicales coloridas.' },
+    salada: { Icon: Waves, label: 'Agua Salada', description: 'Ecosistemas de arrecife. Peces exóticos de alto impacto visual.' },
   }[type]
 
   return (
@@ -948,7 +948,7 @@ function WaterTypeCard({ type, selected, onClick }: { type: WaterType; selected:
         selected ? 'border-teal bg-secondary ring-1 ring-teal' : 'border-border bg-background hover:border-teal hover:bg-secondary'
       }`}
     >
-      <div className="mb-2 text-3xl">{config.icon}</div>
+      <config.Icon aria-hidden="true" className="mb-2 h-8 w-8 text-primary" />
       <div className="text-sm font-medium text-foreground">{config.label}</div>
       <div className="mt-1 text-xs text-muted-foreground">{config.description}</div>
     </button>

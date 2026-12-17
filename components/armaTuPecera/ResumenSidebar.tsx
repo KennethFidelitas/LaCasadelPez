@@ -1,6 +1,5 @@
 'use client'
 
-import { X, Printer, ShoppingCart, Trash2, Bookmark, Droplets, Fish } from 'lucide-react'
 import { formatColones } from './data'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/overlays/dialog'
 import { CUSTOM_PRICE_NOTE, type FishSelection } from './rules'
@@ -88,11 +87,9 @@ export function ResumenSidebar({
         {selectedAquarium && (
           <div className="mb-4 flex items-center justify-between rounded-lg bg-secondary px-3 py-2">
             <div className="flex items-center gap-1.5 text-xs text-foreground/70">
-              <Droplets className="h-3.5 w-3.5" />
               <span className="font-mono">{litrosUsados} L usados · {tankVolume}</span>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-foreground/70">
-              <Fish className="h-3.5 w-3.5" />
               <span className="font-mono">{totalPeces} peces</span>
             </div>
           </div>
@@ -105,7 +102,6 @@ export function ResumenSidebar({
             <SidebarItem
               label={waterType === 'dulce' ? 'Agua Dulce' : 'Agua Salada'}
               price={null}
-              icon={waterType === 'dulce' ? '💧' : '🌊'}
               onRemove={onRemoveWaterType}
             />
           )}
@@ -115,7 +111,6 @@ export function ResumenSidebar({
             <SidebarItem
               label={isKit ? `Kit: ${selectedAquarium.name}` : selectedAquarium.name}
               price={selectedAquarium.price}
-              icon={isKit ? '📦' : '🐠'}
               onRemove={onRemovePecera}
             />
           )}
@@ -125,7 +120,6 @@ export function ResumenSidebar({
             <SidebarItem
               label={selectedFiltro.name}
               price={selectedFiltro.price}
-              icon="⚙️"
               onRemove={onRemoveFiltro}
             />
           )}
@@ -134,7 +128,6 @@ export function ResumenSidebar({
             <SidebarItem
               label={selectedIluminacion.name}
               price={selectedIluminacion.price}
-              icon="💡"
               onRemove={onRemoveIluminacion}
             />
           )}
@@ -144,7 +137,6 @@ export function ResumenSidebar({
               key={accesorio.id}
               label={accesorio.name}
               price={accesorio.price}
-              icon="➕"
               onRemove={() => onRemoveAccesorio(accesorio.id)}
             />
           ))}
@@ -155,7 +147,6 @@ export function ResumenSidebar({
               key={fish.id}
               label={`${fish.name} ×${quantity}`}
               price={fish.price * quantity}
-              icon={fish.waterType === 'dulce' ? '🐟' : '🐠'}
               onRemove={() => onRemoveFish(fish.id)}
             />
           ))}
@@ -201,7 +192,6 @@ export function ResumenSidebar({
             onClick={onAddToCart}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-ocean-light disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <ShoppingCart className="h-4 w-4" />
             Añadir al carrito
           </button>
           {!canAddToCart && <p className="text-xs text-muted-foreground">{cartProblem ?? 'Completa una configuración válida para añadirla al carrito.'}</p>}
@@ -212,7 +202,6 @@ export function ResumenSidebar({
               disabled={!hasItems}
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ShoppingCart className="h-4 w-4" />
               Revisar antes de comprar
             </button>
           </DialogTrigger>
@@ -223,7 +212,6 @@ export function ResumenSidebar({
             onClick={onPrint}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Printer className="h-4 w-4" />
             Imprimir presupuesto
           </button>
 
@@ -233,7 +221,6 @@ export function ResumenSidebar({
             onClick={onSaveDraft}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Bookmark className="h-4 w-4" />
             Guardar configuración
           </button>
 
@@ -243,7 +230,6 @@ export function ResumenSidebar({
             onClick={onLoadDraft}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Bookmark className="h-4 w-4" />
             Cargar configuración guardada
           </button>
 
@@ -253,7 +239,6 @@ export function ResumenSidebar({
             onClick={onClearDraft}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Trash2 className="h-4 w-4" />
             Borrar configuración guardada
           </button>
 
@@ -262,7 +247,6 @@ export function ResumenSidebar({
               onClick={onClear}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted"
             >
-              <Trash2 className="h-3.5 w-3.5" />
               Limpiar todo
             </button>
           )}
@@ -373,15 +357,13 @@ export function ResumenSidebar({
 interface SidebarItemProps {
   label: string
   price: number | null
-  icon: string
   onRemove: () => void
 }
 
-function SidebarItem({ label, price, icon, onRemove }: SidebarItemProps) {
+function SidebarItem({ label, price, onRemove }: SidebarItemProps) {
   return (
     <li className="flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2">
       <div className="flex items-center gap-2 overflow-hidden">
-        <span className="shrink-0 text-base">{icon}</span>
         <span className="truncate text-xs text-foreground">{label}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -390,10 +372,11 @@ function SidebarItem({ label, price, icon, onRemove }: SidebarItemProps) {
         )}
         <button
           onClick={onRemove}
-          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
-          aria-label="Eliminar"
+          type="button"
+          className="min-h-8 rounded-sm px-2 text-xs text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
+          aria-label={`Quitar ${label}`}
         >
-          <X className="h-3 w-3" />
+          Quitar
         </button>
       </div>
     </li>
