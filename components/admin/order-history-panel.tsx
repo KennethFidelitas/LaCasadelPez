@@ -177,6 +177,8 @@ export function OrderHistoryPanel({
                               {order.productionOrder.orderNumber}
                             </Link>
                           </span>
+                        ) : order.rawStatus === 'cancelado' ? (
+                          <span className="text-xs text-muted-foreground">Pedido cancelado</span>
                         ) : (
                           <select
                             value={order.rawStatus}

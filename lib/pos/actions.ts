@@ -6,6 +6,7 @@ import { activeBorrowers } from '@/lib/customers/credit-access'
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { descontarStock, devolverStock, StockInsuficienteError } from '@/lib/inventario/stock-pedidos'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
@@ -74,6 +75,8 @@ const orderStatusLabels: Record<z.infer<typeof orderStatusSchema>, string> = {
   cancelado: 'Cancelado',
   reembolsado: 'Reembolsado',
 }
+
+const CANCELLED_ORDER_MESSAGE = 'Un pedido cancelado no se puede cambiar.'
 
 type PosSupabaseClient = Awaited<ReturnType<typeof createClient>>
 
@@ -217,22 +220,74 @@ export async function updateOrderStatus(input: unknown) {
     throw new Error(`Este pedido se maneja desde la orden de producción ${production.order_number}. Cambiá el estado ahí.`)
   }
 
-  const { data: order, error } = await supabase
+  const { data: current, error: currentError } = await supabase
+    .from('orders')
+    .select('status')
+    .eq('id', payload.orderId)
+    .maybeSingle()
+
+  if (currentError) {
+    throw new Error(currentError.message)
+  }
+
+  if (!current) {
+    throw new Error('No se encontró el pedido.')
+  }
+
+  if (current.status === 'cancelado') {
+    throw new Error(CANCELLED_ORDER_MESSAGE)
+  }
+
+  const cancelling = payload.status === 'cancelado'
+
+  if (cancelling && (current.status === 'entregado' || current.status === 'reembolsado')) {
+    throw new Error(
+      'Este pedido ya se entregó: el artículo salió de la tienda, así que no se cancela. Manejalo como una devolución.',
+    )
+  }
+
+  // Las condiciones van en el mismo update: si dos clics llegan a la vez, o el pedido
+  // cambió desde que lo leímos, solo uno lo actualiza y el stock se devuelve una vez.
+  let update = supabase
     .from('orders')
     .update({
       status: payload.status,
       updated_at: new Date().toISOString(),
     })
     .eq('id', payload.orderId)
+    .neq('status', 'cancelado')
+
+  if (cancelling) {
+    update = update.not('status', 'in', '(entregado,reembolsado)')
+  }
+
+  const { data: order, error } = await update
     .select('id, order_number, status')
-    .single()
+    .maybeSingle()
 
   if (error) {
     throw new Error(error.message)
   }
 
+  if (!order) {
+    throw new Error('El pedido cambió mientras lo editabas. Recargá la página y revisá su estado.')
+  }
+
   revalidatePath('/admin')
   revalidatePath('/dashboard')
+
+  if (cancelling) {
+    revalidatePath('/tienda', 'layout')
+    revalidatePath('/peces', 'layout')
+    revalidatePath('/inventario', 'layout')
+
+    try {
+      await devolverStock(supabase, order.id)
+    } catch (stockError) {
+      const detail = stockError instanceof Error ? stockError.message : 'Error desconocido.'
+      throw new Error(`El pedido quedó cancelado, pero hubo un problema con el stock. ${detail}`)
+    }
+  }
 
   return {
     id: order.id,
@@ -380,6 +435,30 @@ export async function createPosSale(input: unknown) {
     throw new Error(orderItemsError.message)
   }
 
+  // El stock baja con la venta. Si otra venta se llevó las últimas unidades entre la
+  // revisión de arriba y este momento, descontarStock no resta nada y avisa.
+  try {
+    await descontarStock(supabase, orderItems)
+  } catch (stockError) {
+    await supabase.from('orders').delete().eq('id', order.id)
+    if (stockError instanceof StockInsuficienteError) {
+      const item = payload.items.find((current) => current.id === stockError.articuloId)
+      return { error: `Stock insuficiente para ${item?.name ?? 'un producto'}.` }
+    }
+    throw stockError
+  }
+
+  // Si algo falla después de restar el stock, se devuelve antes de borrar el pedido.
+  const saleOrderId = order.id
+  async function removeSaleOrder() {
+    try {
+      await devolverStock(supabase, saleOrderId)
+    } catch (stockError) {
+      console.error('No se pudo devolver el stock de una venta incompleta:', stockError)
+    }
+    await supabase.from('orders').delete().eq('id', saleOrderId)
+  }
+
   // La deuda se registra en el mismo módulo donde se gestionan los abonos.
   let creditId: string | null = null
   if (creditCustomer) {
@@ -401,7 +480,7 @@ export async function createPosSale(input: unknown) {
       .single()
 
     if (creditError) {
-      await supabase.from('orders').delete().eq('id', order.id)
+      await removeSaleOrder()
       throw new Error(`No se pudo registrar el crédito del cliente: ${creditError.message}`)
     }
     creditId = creditRecord.id
@@ -441,33 +520,8 @@ export async function createPosSale(input: unknown) {
 
   if (transactionError) {
     if (creditId) await createAdminClient().from('credits').delete().eq('id', creditId)
-    await supabase.from('orders').delete().eq('id', order.id)
+    await removeSaleOrder()
     throw new Error(transactionError.message)
-  }
-
-  for (const item of payload.items) {
-    const inventoryRows = inventoryByProductId.get(item.id) ?? []
-    let remaining = item.quantity
-
-    for (const inventory of inventoryRows) {
-      if (remaining <= 0) break
-
-      const deduction = Math.min(inventory.quantity, remaining)
-      remaining -= deduction
-
-      const { error: updateInventoryError } = await supabase
-        .from('inventory')
-        .update({ quantity: inventory.quantity - deduction })
-        .eq('id', inventory.id)
-
-      if (updateInventoryError) {
-        throw new Error(updateInventoryError.message)
-      }
-    }
-
-    if (remaining > 0) {
-      throw new Error(`No se pudo actualizar completamente el inventario de ${item.name}.`)
-    }
   }
 
   const { error: sessionUpdateError } = await supabase
