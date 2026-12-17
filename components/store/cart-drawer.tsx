@@ -18,29 +18,12 @@ import { Button } from '@/components/ui/actions/button'
 import { Input } from '@/components/ui/forms/input'
 import { Textarea } from '@/components/ui/forms/textarea'
 import { useCart } from '@/lib/cart-context'
-import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB } from '@/lib/orders/payment-proof'
+import { PAYMENT_PROOF_EXTENSIONS, PAYMENT_PROOF_MAX_MB, STORE_BANK_INFO } from '@/lib/orders/payment-proof'
 import { formatPrice } from '@/lib/format'
 import { AquariumQuoteCard, type QuoteCustomer } from '@/components/store/aquarium-quote-card'
 
 type Step = 'cart' | 'payment' | 'success'
 type PaymentMethod = 'sinpe' | 'transferencia'
-
-// ─── Datos bancarios de la tienda ────────────────────────────────────────────
-const STORE_BANK_INFO = {
-  sinpe: {
-    label: 'SINPE Móvil',
-    number: '8888-8888',
-    name: 'La Casa del Pez S.A.',
-  },
-  transferencia: {
-    label: 'Transferencia bancaria',
-    bank: 'Banco Nacional',
-    account: '100-01-000-123456-7',
-    iban: 'CR21015101001001234567',
-    name: 'La Casa del Pez S.A.',
-    cedula: '3-101-123456',
-  },
-}
 
 export function CartDrawer({ customer }: { customer: QuoteCustomer | null }) {
   const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, clearCart, aquariumQuotes, totalItems } = useCart()

@@ -133,7 +133,7 @@ export function CustomerOrderTrackingDetail({ order }: { order: CustomerOrder })
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div>
               <CardTitle>Pedido #{order.order_number}</CardTitle>
-              <CardDescription>{getArrivalMessage(order.status, order.payment_status)}</CardDescription>
+              <CardDescription>{getArrivalMessage(order.status, order.payment_status, 'detail')}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge variant={getStatusVariant(order.status)}>{getStatusLabel(order.status)}</Badge>
@@ -280,9 +280,12 @@ function getStatusVariant(status: string): 'default' | 'secondary' | 'outline' |
   return 'default'
 }
 
-function getArrivalMessage(status: string, payment: string | null) {
+// En la lista de pedidos el formulario de reenvío no está a la vista: está en el detalle.
+function getArrivalMessage(status: string, payment: string | null, view: 'list' | 'detail' = 'list') {
   if (status === 'pendiente' && payment === 'fallido') {
-    return 'No se pudo validar el pago. Contactá a la tienda para revisar el comprobante de este pedido.'
+    return view === 'detail'
+      ? 'No se pudo validar el pago. Podés volver a enviar tu comprobante más abajo.'
+      : 'No se pudo validar el pago. Abrí el pedido para volver a enviar tu comprobante.'
   }
   if (status === 'pendiente') return 'Recibimos tu pedido y estamos validando el pago.'
   if (status === 'confirmado') return 'Tu pedido está confirmado y entrará a preparación.'
