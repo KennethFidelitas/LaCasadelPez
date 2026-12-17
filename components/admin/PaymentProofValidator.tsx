@@ -46,7 +46,25 @@ interface PaymentProof {
     status: string
     user_id: string | null
     customer_name?: string
+    // Todos los comprobantes del pedido, sin importar el filtro de la lista.
+    payment_proofs?: Array<{
+      id: string
+      validation_status: ValidationStatus
+      rejection_reason: string | null
+      created_at: string
+    }>
   } | null
+}
+
+// Último comprobante rechazado del mismo pedido enviado antes que este, si lo hay.
+function previousRejection(proof: PaymentProof) {
+  return (proof.order?.payment_proofs ?? [])
+    .filter((other) =>
+      other.id !== proof.id &&
+      other.validation_status === 'rechazado' &&
+      Date.parse(other.created_at) < Date.parse(proof.created_at),
+    )
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
 }
 
 const STATUS_LABELS: Record<ValidationStatus, string> = {
@@ -84,7 +102,7 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
       .from('payment_proofs')
       .select(`
         *,
-        order:orders(order_number, total, status, user_id)
+        order:orders(order_number, total, status, user_id, payment_proofs(id, validation_status, rejection_reason, created_at))
       `)
       .order('created_at', { ascending: false })
 
@@ -190,9 +208,14 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
                       })}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_VARIANT[proof.validation_status]}>
-                        {STATUS_LABELS[proof.validation_status]}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={STATUS_VARIANT[proof.validation_status]}>
+                          {STATUS_LABELS[proof.validation_status]}
+                        </Badge>
+                        {previousRejection(proof) && (
+                          <Badge variant="outline">Reenviado</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Button
@@ -247,6 +270,7 @@ function ReviewDialog({
   const [imageUrl, setImageUrl] = useState<string | null>(proof.proof_image_url)
 
   const isPending = proof.validation_status === 'pendiente'
+  const priorRejection = previousRejection(proof)
 
   // Generar signed URL si la almacenada expiró o no existe
   useEffect(() => {
@@ -323,6 +347,15 @@ function ReviewDialog({
               <div className="col-span-2">
                 <p className="text-xs text-muted-foreground">Notas del cliente</p>
                 <p className="italic">{proof.customer_notes}</p>
+              </div>
+            )}
+            {priorRejection && (
+              <div className="col-span-2">
+                <Badge variant="outline">Reenviado</Badge>
+                <p className="mt-1">
+                  <span className="text-muted-foreground">Rechazo anterior: </span>
+                  {priorRejection.rejection_reason || 'Sin motivo registrado.'}
+                </p>
               </div>
             )}
           </div>
