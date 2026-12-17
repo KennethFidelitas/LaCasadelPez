@@ -165,14 +165,14 @@ export default function MarketingPage() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-medium transition-colors ${
+              className={`flex min-w-0 flex-1 flex-col items-center justify-center sm:flex-row gap-1.5 rounded-lg py-2 text-sm font-medium transition-colors ${
                 tab === t.key
                   ? 'bg-[#006f95] text-white shadow'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               {t.icon}
-              <span className="hidden sm:inline">{t.label}</span>
+              <span className="text-xs sm:text-sm">{t.label}</span>
             </button>
           ))}
         </div>
@@ -202,7 +202,7 @@ export default function MarketingPage() {
                     value={redes.instagram}
                     onChange={e => setRedes(r => ({ ...r, instagram: e.target.value }))}
                     placeholder="@usuario"
-                    className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
                   />
                   {redes.instagram && (
                     <a
@@ -249,7 +249,7 @@ export default function MarketingPage() {
               <h2 className="font-semibold text-slate-800 border-b pb-3">
                 Estadísticas de redes sociales
               </h2>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-4 sm:grid-cols-3">
                 {[
                   { label: 'Seguidores Instagram', value: '1,240' },
                   { label: 'Alcance semanal', value: '4,820' },
@@ -351,7 +351,7 @@ export default function MarketingPage() {
                     value={mapas.googleMapsUrl}
                     onChange={e => setMapas(m => ({ ...m, googleMapsUrl: e.target.value }))}
                     placeholder="https://maps.google.com/?q=..."
-                    className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
                   />
                   {mapas.googleMapsUrl && (
                     <a href={mapas.googleMapsUrl} target="_blank" rel="noopener noreferrer"
@@ -373,7 +373,7 @@ export default function MarketingPage() {
                     value={mapas.wazeUrl}
                     onChange={e => setMapas(m => ({ ...m, wazeUrl: e.target.value }))}
                     placeholder="https://waze.com/ul?..."
-                    className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#006f95]"
                   />
                   {mapas.wazeUrl && (
                     <a href={mapas.wazeUrl} target="_blank" rel="noopener noreferrer"

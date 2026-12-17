@@ -3,7 +3,9 @@
 // components/admin/PaymentProofValidator.tsx
 // RF: Administrador valida comprobantes de pago y cambia estado de la orden
 
-import { useEffect, useState } from 'react'
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   CheckCircle, Clock, ExternalLink, Loader2,
@@ -94,7 +96,11 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
   const [filtroStatus, setFiltroStatus] = useState<ValidationStatus | ''>('pendiente')
   const [selected, setSelected] = useState<PaymentProof | null>(null)
 
+  const [loadFailed, setLoadFailed] = useState(false)
+  const latestRequest = useRef(0)
+
   async function cargar() {
+    const request = ++latestRequest.current
     setLoading(true)
     const supabase = createClient()
 
@@ -107,14 +113,12 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
       .order('created_at', { ascending: false })
 
     if (filtroStatus) query = query.eq('validation_status', filtroStatus)
-    if (buscar) {
-      query = query.or(
-        `transaction_number.ilike.%${buscar}%`
-      )
-    }
+    if (buscar) query = query.ilike('transaction_number', `%${buscar}%`)
 
-    const { data, error } = await query
-    if (!error) setProofs(data as PaymentProof[])
+    const { data, error } = await readAll(query)
+    if (request !== latestRequest.current) return
+    setProofs((data ?? []) as PaymentProof[])
+    setLoadFailed(Boolean(error))
     setLoading(false)
   }
 
@@ -122,6 +126,7 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
 
   const pendingCount = proofs.filter(p => p.validation_status === 'pendiente').length
 
+  const payments = usePagination(proofs, JSON.stringify([buscar, filtroStatus]))
   return (
     <div className="grid gap-6">
       <Card>
@@ -165,16 +170,17 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
           </div>
 
           {/* Tabla */}
+          {payments.top}
           {loading ? (
             <div className="flex items-center justify-center py-10">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : proofs.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              No hay comprobantes que mostrar.
+              {loadFailed ? 'No se pudieron cargar los comprobantes.' : 'No hay comprobantes que mostrar.'}
             </div>
           ) : (
-            <Table>
+            <Table className="admin-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Orden</TableHead>
@@ -187,27 +193,27 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {proofs.map(proof => (
+                {payments.rows.map(proof => (
                   <TableRow key={proof.id}>
-                    <TableCell className="font-mono font-medium">
+                    <TableCell data-label="Orden" className="font-mono font-medium">
                       #{proof.order?.order_number ?? '—'}
                     </TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell data-label="Método" className="text-sm">
                       {METHOD_LABELS[proof.payment_method]}
                     </TableCell>
-                    <TableCell className="font-mono text-sm">
+                    <TableCell data-label="N° Transacción" className="font-mono text-sm">
                       {proof.transaction_number}
                     </TableCell>
-                    <TableCell className="tabular-nums">
+                    <TableCell data-label="Total" className="tabular-nums">
                       {proof.order ? formatPrice(proof.order.total) : '—'}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell data-label="Recibido" className="text-sm text-muted-foreground">
                       {new Date(proof.created_at).toLocaleString('es-CR', {
                         day: '2-digit', month: '2-digit',
                         hour: '2-digit', minute: '2-digit',
                       })}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Estado">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={STATUS_VARIANT[proof.validation_status]}>
                           {STATUS_LABELS[proof.validation_status]}
@@ -217,7 +223,7 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Acciones">
                       <Button
                         size="sm"
                         variant="outline"
@@ -232,6 +238,7 @@ export function PaymentProofValidator({ adminUserId }: { adminUserId: string }) 
               </TableBody>
             </Table>
           )}
+          {payments.controls}
         </CardContent>
       </Card>
 
@@ -313,7 +320,7 @@ function ReviewDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] [overflow-wrap:anywhere] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Revisar comprobante</DialogTitle>
           <DialogDescription>
@@ -324,7 +331,7 @@ function ReviewDialog({
 
         <div className="grid gap-4 py-2">
           {/* Info del comprobante */}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border p-4 text-sm">
+          <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 rounded-lg border p-4 text-sm">
             <div>
               <p className="text-xs text-muted-foreground">Método</p>
               <p className="font-medium">{METHOD_LABELS[proof.payment_method]}</p>

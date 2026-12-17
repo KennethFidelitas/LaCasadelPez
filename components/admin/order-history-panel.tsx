@@ -1,5 +1,6 @@
 'use client'
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Printer } from 'lucide-react'
@@ -92,6 +93,7 @@ export function OrderHistoryPanel({
     })
   }
 
+  const history = usePagination(matchingOrders, search)
   return (
     <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
       <Card className="rounded-lg">
@@ -113,6 +115,7 @@ export function OrderHistoryPanel({
               No se pudo cargar el historial de ventas. Detalle: {salesError}
             </div>
           )}
+          {history.top}
           {orders.length === 0 ? (
             <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
               Aún no hay ventas registradas para mostrar.
@@ -122,7 +125,7 @@ export function OrderHistoryPanel({
               No hay ventas que coincidan con la búsqueda.
             </div>
           ) : (
-            <Table>
+            <Table className="admin-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Pedido</TableHead>
@@ -136,24 +139,24 @@ export function OrderHistoryPanel({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {matchingOrders.map((order) => (
+                {history.rows.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell>
+                    <TableCell data-label="Pedido">
                       <div className="font-medium">{order.orderNumber}</div>
                       <div className="text-xs text-muted-foreground">
                         {order.transactionNumber ? `Tx ${order.transactionNumber}` : 'Sin transacción POS'}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Cliente">
                       <div>{order.customer}</div>
                       <div className="text-xs text-muted-foreground">
                         {order.customerEmail ?? 'Sin correo para notificar'}
                       </div>
                     </TableCell>
-                    <TableCell>{order.channel}</TableCell>
-                    <TableCell>{order.paymentMethod}</TableCell>
-                    <TableCell>{formatPrice(order.total)}</TableCell>
-                    <TableCell>
+                    <TableCell data-label="Canal">{order.channel}</TableCell>
+                    <TableCell data-label="Pago">{order.paymentMethod}</TableCell>
+                    <TableCell data-label="Total">{formatPrice(order.total)}</TableCell>
+                    <TableCell data-label="Estado">
                       <div className="flex min-w-40 flex-col gap-2">
                         <Badge
                           variant={
@@ -198,8 +201,8 @@ export function OrderHistoryPanel({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>{formatDateTime(order.createdAt)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell data-label="Fecha">{formatDateTime(order.createdAt)}</TableCell>
+                    <TableCell data-label="Imprimir" className="text-right">
                       <Button variant="ghost" size="icon-sm" asChild title="Imprimir orden de pedido">
                         <Link href={`/admin/pedidos/${order.id}/imprimir`} target="_blank">
                           <Printer className="h-4 w-4" />
@@ -212,6 +215,7 @@ export function OrderHistoryPanel({
               </TableBody>
             </Table>
           )}
+          {history.controls}
         </CardContent>
       </Card>
 

@@ -140,3 +140,74 @@
     @apply bg-background text-foreground;
   }
 }
+
+.admin-panel :where(.grid, .flex, [data-slot="card"], [data-slot="card-content"], fieldset, select),
+.production-report :where(.grid, [data-slot="card"], [data-slot="card-content"]) {
+  min-width: 0;
+}
+
+@media screen and (max-width: 767px) {
+  .admin-panel {
+    overflow-wrap: anywhere;
+  }
+
+  .admin-panel :is([data-slot="card-header"], [data-slot="card-content"]) {
+    padding-inline: 1rem;
+  }
+
+  .admin-panel :is(button, a[data-slot="button"]) {
+    white-space: normal;
+    min-height: 2.75rem;
+    height: auto;
+  }
+
+  .admin-panel :is(input, select, textarea) {
+    max-width: 100%;
+    font-size: 1rem;
+  }
+
+  .admin-list, .admin-list tbody {
+    display: block;
+  }
+
+  .admin-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .admin-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: .75rem;
+    gap: .5rem;
+  }
+
+  .admin-list td[data-label] {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-list td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--muted-foreground);
+    font: 500 .75rem/1.5 var(--font-sans, sans-serif);
+  }
+
+  .admin-list td > .flex {
+    flex-wrap: wrap;
+  }
+}
+
+@media print {
+  .production-report [data-slot="table-container"] {
+    overflow: visible;
+  }
+}

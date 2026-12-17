@@ -1,5 +1,7 @@
 'use client'
 
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import {
@@ -247,16 +249,16 @@ export function AdminDashboard({
     try {
       const supabase = createClient()
       const [animalsRes, productsRes] = await Promise.all([
-        supabase
+        readAll(supabase
           .from('animals')
           .select(SELECT_CATALOG_ITEM)
           .eq('is_active', true)
-          .order('name', { ascending: true }),
-        supabase
+          .order('name', { ascending: true })),
+        readAll(supabase
           .from('products')
           .select(SELECT_CATALOG_ITEM)
           .eq('is_active', true)
-          .order('name', { ascending: true }),
+          .order('name', { ascending: true })),
       ])
 
       if (animalsRes.error) throw animalsRes.error
@@ -728,6 +730,8 @@ export function AdminDashboard({
           toast.error(result.message)
           return
         }
+        setCustomerSearch('')
+        clients.reset()
         setCustomerRecords((current) => [result.customer, ...current])
         setCreditCustomers(null)
         setCustomerForm(initialCustomerForm)
@@ -770,10 +774,32 @@ export function AdminDashboard({
     })
   }
 
+  const inventory = usePagination(filteredInventory, inventorySearch)
+  const returns = usePagination(returnRequestsList)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [catalogSearch, setCatalogSearch] = useState('')
+  const matchingCustomers = customerRecords.filter(customer =>
+    [customer.fullName, customer.email, customer.phone].some(value =>
+      value.toLowerCase().includes(customerSearch.trim().toLowerCase())))
+  const matchingProducts = posCatalog.filter(product =>
+    [product.name, product.sku, product.category].some(value =>
+      value.toLowerCase().includes(catalogSearch.trim().toLowerCase())))
+
+  const catalog = usePagination(matchingProducts, catalogSearch)
+  const clients = usePagination(matchingCustomers, customerSearch)
   return (
     <div className="min-h-screen bg-[#f4f7fb]">
-      <div className="mx-auto flex max-w-[1600px] flex-col md:min-h-screen md:flex-row">
-        <aside className="border-b bg-background md:w-72 md:border-b-0 md:border-r">
+      <div className="mx-auto flex max-w-[1600px] flex-col lg:min-h-screen lg:flex-row">
+        <div className="border-b bg-background px-4 py-3 lg:hidden">
+          <label htmlFor="admin-section" className="mb-1 block text-sm font-medium">Administración</label>
+          <select id="admin-section" value={activeModule}
+            className="h-11 w-full rounded-lg border bg-background px-3 text-base"
+            onChange={event => setActiveModule(event.target.value as ModuleKey)}>
+            {modules.map(module => <option key={module.key} value={module.key}>{module.label}</option>)}
+          </select>
+          <p className="mt-2 text-sm text-muted-foreground">Caja {cashSessionOpen ? 'abierta' : 'cerrada'}</p>
+        </div>
+        <aside className="hidden w-72 shrink-0 border-r bg-background lg:block">
           <div className="px-4 py-5 md:px-5">
             <Badge variant="outline">Administración</Badge>
             <h1 className="mt-3 text-2xl font-semibold text-foreground">La Casa del Pez</h1>
@@ -817,7 +843,7 @@ export function AdminDashboard({
           </div>
         </aside>
 
-        <main className="flex-1">
+        <main className="admin-panel min-w-0 flex-1">
           <section className="border-b bg-background">
             <div className="flex flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -924,7 +950,7 @@ export function AdminDashboard({
 
                   <Card className="rounded-lg">
                     <CardHeader>
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <CardTitle>Alertas de hoy</CardTitle>
                           <CardDescription>Lo que el administrador deberia revisar primero.</CardDescription>
@@ -992,6 +1018,9 @@ export function AdminDashboard({
 
             {activeModule === 'pos' && (
               <section className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+                <a href="#current-sale" className="rounded-lg border bg-background p-3 text-center font-medium xl:hidden">
+                  Ver venta actual ({cartItems.length})
+                </a>
                 <Card className="rounded-lg">
                   <CardHeader>
                     <CardTitle>Catálogo rápido POS</CardTitle>
@@ -1003,13 +1032,16 @@ export function AdminDashboard({
                           No se pudo cargar el catálogo POS desde Supabase. Detalle: {posCatalogError}
                         </div>
                       )}
-                      {posCatalog.length === 0 ? (
+                      <Input aria-label="Buscar productos" placeholder="Nombre, SKU o categoría" value={catalogSearch}
+                        onChange={event => setCatalogSearch(event.target.value)} />
+                      {catalog.top}
+                      {matchingProducts.length === 0 ? (
                         <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                          No hay productos activos con inventario disponible para el POS.
+                          No se encontraron productos.
                         </div>
                       ) : (
-                        posCatalog.map((product) => (
-                          <div key={product.id} className="flex items-center justify-between rounded-lg border p-4">
+                        catalog.rows.map((product) => (
+                          <div key={product.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
                             <div>
                               <div className="flex items-center gap-2">
                                 <p className="font-medium text-foreground">{product.name}</p>
@@ -1029,12 +1061,13 @@ export function AdminDashboard({
                           </div>
                         ))
                       )}
+                      {catalog.controls}
                   </CardContent>
                 </Card>
 
                 <Card className="rounded-lg">
                   <CardHeader>
-                    <CardTitle>Venta actual</CardTitle>
+                    <CardTitle id="current-sale" className="scroll-mt-24">Venta actual</CardTitle>
                     <CardDescription>Carrito, descuentos, caja y formas de pago.</CardDescription>
                   </CardHeader>
                   <CardContent className="grid gap-5">
@@ -1080,7 +1113,7 @@ export function AdminDashboard({
                       ) : (
                         cartItems.map((item) => (
                           <div key={item.id} className="rounded-lg border p-3">
-                            <div className="flex items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
                               <div>
                                 <p className="font-medium text-foreground">{item.name}</p>
                                 <p className="text-sm text-muted-foreground">{formatPrice(item.price)} c/u</p>
@@ -1110,7 +1143,7 @@ export function AdminDashboard({
                         <span className="text-muted-foreground">Subtotal</span>
                         <span>{formatPrice(subtotal)}</span>
                       </div>
-                      <div className="mt-3 flex items-center justify-between gap-3">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                         <span className="text-sm text-muted-foreground">Descuento</span>
                         <div className="flex items-center gap-2">
                           <Button size="icon-sm" variant="outline" onClick={() => setDiscount((current) => Math.max(0, current - 5000))}>
@@ -1156,7 +1189,7 @@ export function AdminDashboard({
                               Apartar con anticipo
                             </Button>
                           </DialogTrigger>
-                          <DialogContent className="sm:max-w-md">
+                          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                             <DialogHeader>
                               <DialogTitle>Apartar producto</DialogTitle>
                               <DialogDescription>
@@ -1358,7 +1391,7 @@ export function AdminDashboard({
                     </div>
 
                     <div className="rounded-lg border p-4">
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <p className="font-medium text-foreground">{settings.terminal}</p>
                           <p className="mt-1 text-sm text-muted-foreground">
@@ -1472,7 +1505,7 @@ export function AdminDashboard({
               <section className="grid gap-6">
                 <Card className="rounded-lg">
                   <CardHeader>
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <CardTitle>Control de inventario</CardTitle>
                       <CardDescription>Búsqueda, alertas y ajustes rápidos de stock.</CardDescription>
@@ -1485,7 +1518,7 @@ export function AdminDashboard({
                   </div>                  
                   </CardHeader>
                   <CardContent>
-                    <div className="mb-4 flex items-center gap-3">
+                    <div className="mb-4 flex flex-wrap items-center gap-3">
                       <div className="relative w-full max-w-md">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
@@ -1498,7 +1531,8 @@ export function AdminDashboard({
                       <DialogoSelectorTipoAlta />
                     </div>
 
-                    <Table>
+                    {inventory.top}
+                    <Table className="admin-list">
                       <TableHeader>
                         <TableRow>
                           <TableHead>Artículo</TableHead>
@@ -1531,22 +1565,22 @@ export function AdminDashboard({
                               {inventorySearch ? 'Sin resultados para la búsqueda.' : 'No hay artículos en inventario.'}
                             </TableCell>
                           </TableRow>
-                        ) : filteredInventory.map((item) => (
+                        ) : inventory.rows.map((item) => (
                           <TableRow key={item.id}>
-                            <TableCell>
+                            <TableCell data-label="Artículo">
                               <div className="font-medium">{item.name}</div>
                               <div className="text-xs text-muted-foreground">{item.sku}</div>
                             </TableCell>
-                            <TableCell>{item.category}</TableCell>
-                            <TableCell>{item.location}</TableCell>
-                            <TableCell>
+                            <TableCell data-label="Categoría">{item.category}</TableCell>
+                            <TableCell data-label="Ubicación">{item.location}</TableCell>
+                            <TableCell data-label="Stock">
                               <Badge variant={item.stock <= item.min ? 'destructive' : 'secondary'}>
                                 {item.stock}
                               </Badge>
                             </TableCell>
-                            <TableCell>{item.min}</TableCell>
-                            <TableCell>{formatPrice(item.cost)}</TableCell>
-                            <TableCell>
+                            <TableCell data-label="Mínimo">{item.min}</TableCell>
+                            <TableCell data-label="Costo">{formatPrice(item.cost)}</TableCell>
+                            <TableCell data-label="Ajuste">
                               <DialogoAjusteStock
                                 item={{
                                   id: item.id,
@@ -1558,7 +1592,7 @@ export function AdminDashboard({
                                 onAjusteRealizado={cargarInventario}
                               />
                             </TableCell>
-                            <TableCell>
+                            <TableCell data-label="Editar">
                               <Button size="icon-sm" variant="outline" asChild>
                                 <Link
                                   href={
@@ -1575,6 +1609,7 @@ export function AdminDashboard({
                         ))}
                       </TableBody>
                     </Table>
+                    {inventory.controls}
                   </CardContent>
                 </Card>
               </section>
@@ -1635,12 +1670,13 @@ export function AdminDashboard({
                     <CardDescription>Revisa solicitudes y actualiza el estado de reembolso.</CardDescription>
                   </CardHeader>
                   <CardContent>
+                    {returns.top}
                     {returnRequestsList.length === 0 ? (
                       <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
                         No hay solicitudes de devolución pendientes o aprobadas.
                       </div>
                     ) : (
-                      <Table>
+                      <Table className="admin-list">
                         <TableHeader>
                           <TableRow>
                             <TableHead>Pedido</TableHead>
@@ -1653,16 +1689,16 @@ export function AdminDashboard({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {returnRequestsList.map((request) => (
+                          {returns.rows.map((request) => (
                             <TableRow key={request.id}>
-                              <TableCell>
+                              <TableCell data-label="Pedido">
                                 <div className="font-medium">{request.orderNumber}</div>
                                 <div className="text-xs text-muted-foreground">{request.customer}</div>
                               </TableCell>
-                              <TableCell>{request.customer}</TableCell>
-                              <TableCell>{formatDateTime(request.requestedAt)}</TableCell>
-                              <TableCell>{formatPrice(request.refundAmount)}</TableCell>
-                              <TableCell>
+                              <TableCell data-label="Cliente">{request.customer}</TableCell>
+                              <TableCell data-label="Solicitado">{formatDateTime(request.requestedAt)}</TableCell>
+                              <TableCell data-label="Monto">{formatPrice(request.refundAmount)}</TableCell>
+                              <TableCell data-label="Estado">
                                 <Badge
                                   variant={
                                     request.requestStatus === 'Aprobada'
@@ -1675,8 +1711,8 @@ export function AdminDashboard({
                                   {request.requestStatus}
                                 </Badge>
                               </TableCell>
-                              <TableCell>{request.paymentStatus}</TableCell>
-                              <TableCell>
+                              <TableCell data-label="Pago">{request.paymentStatus}</TableCell>
+                              <TableCell data-label="Acción">
                                 <div className="flex flex-wrap gap-2">
                                   {request.requestStatus === 'Pendiente' && (
                                     <>
@@ -1698,6 +1734,7 @@ export function AdminDashboard({
                         </TableBody>
                       </Table>
                     )}
+                    {returns.controls}
                   </CardContent>
                 </Card>
 
@@ -1795,12 +1832,15 @@ export function AdminDashboard({
                         No se pudo cargar la base de clientes. Detalle: {customersError}
                       </div>
                     )}
-                    {customerRecords.length === 0 ? (
+                    <Input aria-label="Buscar clientes" placeholder="Nombre, correo o teléfono" value={customerSearch}
+                      onChange={event => setCustomerSearch(event.target.value)} />
+                    {clients.top}
+                    {matchingCustomers.length === 0 ? (
                       <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                        Aún no hay clientes registrados en la base interna.
+                        {customerSearch ? 'Sin coincidencias.' : 'Aún no hay clientes registrados en la base interna.'}
                       </div>
                     ) : (
-                      customerRecords.map((customer) => (
+                      clients.rows.map((customer) => (
                         <div key={customer.id} className="rounded-lg border p-4">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-medium text-foreground">{customer.fullName}</p>
@@ -1820,6 +1860,7 @@ export function AdminDashboard({
                         </div>
                       ))
                     )}
+                    {clients.controls}
                   </CardContent>
                 </Card>
 
@@ -2186,7 +2227,7 @@ function FlowRow({
           <Icon className="h-5 w-5" />
         </div>
         <div className="flex-1">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-medium text-foreground">{title}</h3>
             <Badge variant="outline">{progress}%</Badge>
           </div>

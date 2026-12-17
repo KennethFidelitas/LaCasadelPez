@@ -1,5 +1,6 @@
 "use client"
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { getCreditManagementData } from "@/lib/credits/actions"
@@ -46,8 +47,9 @@ export default function ConsultarCreditosPage() {
     return new Date(dateString).toLocaleDateString("es-ES")
   }
 
+  const results = usePagination(creditosFiltrados, searchTerm)
   return (
-    <main className="min-h-screen p-8">
+    <main className="min-h-screen p-4 sm:p-8">
       <div className="mx-auto max-w-6xl">
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-2">
@@ -109,6 +111,7 @@ export default function ConsultarCreditosPage() {
             />
           </div>
 
+          {results.top}
           {error ? (
             <div className="py-8 text-center text-red-600">{error}</div>
           ) : loading ? (
@@ -133,7 +136,7 @@ export default function ConsultarCreditosPage() {
                 </thead>
 
                 <tbody>
-                  {creditosFiltrados.map((credito) => {
+                  {results.rows.map((credito) => {
                     const estaActivo = credito.status === "Activo"
 
                     return (
@@ -168,6 +171,7 @@ export default function ConsultarCreditosPage() {
               </table>
             </div>
           )}
+          {results.controls}
         </section>
       </div>
     </main>

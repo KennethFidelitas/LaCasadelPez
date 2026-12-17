@@ -1,5 +1,7 @@
 "use client"
 
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
@@ -38,7 +40,7 @@ export default function ImprimirVentasPage() {
 
         const supabase = createClient()
 
-        const { data, error: err } = await supabase
+        const { data, error: err } = await readAll(supabase
           .from("pos_transactions")
           .select(`
             id,
@@ -56,8 +58,7 @@ export default function ImprimirVentasPage() {
               email
             )
           `)
-          .order("created_at", { ascending: false })
-          .limit(50)
+          .order("created_at", { ascending: false }))
 
         if (err) {
           console.error("❌ Error Supabase:", err)
@@ -119,6 +120,7 @@ export default function ImprimirVentasPage() {
     return fullName || transaction.profiles?.email || transaction.processed_by || "-"
   }
 
+  const results = usePagination(filtradas, searchTerm)
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -159,6 +161,7 @@ export default function ImprimirVentasPage() {
         )}
 
         {/* Contenido */}
+        {results.top}
         {filtradas.length === 0 ? (
           <div className="rounded-lg border border-slate-200 bg-slate-100 p-8 text-center">
             <p className="text-slate-600">
@@ -169,7 +172,7 @@ export default function ImprimirVentasPage() {
           </div>
         ) : (
           <div className="grid gap-4">
-            {filtradas.map((t) => (
+            {results.rows.map((t) => (
               <div
                 key={t.id}
                 className="rounded-lg border border-slate-200 bg-white p-4 transition-shadow hover:shadow-md"
@@ -245,14 +248,8 @@ export default function ImprimirVentasPage() {
             ))}
           </div>
         )}
+        {results.controls}
 
-        {/* Info */}
-        <div className="mt-8 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-          <p>
-            Mostrando las últimas <strong>{transactions.length}</strong>{" "}
-            transacciones. Usa la búsqueda para encontrar una factura específica.
-          </p>
-        </div>
       </div>
     </div>
   )

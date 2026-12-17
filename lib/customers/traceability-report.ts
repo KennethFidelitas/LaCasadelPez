@@ -3,6 +3,7 @@
 // lib/customers/traceability-report.ts
 // RF-CL-0010: Reporte consolidado de trazabilidad de pedidos y pagos de un cliente
 
+import { readAll } from '@/lib/supabase/read-all'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
 
@@ -100,7 +101,7 @@ export async function getTraceabilityReport(
     ordersQuery = ordersQuery.lte('created_at', endOfDay.toISOString())
   }
 
-  const { data: orders, error: ordersError } = await ordersQuery
+  const { data: orders, error: ordersError } = await readAll(ordersQuery)
 
   if (ordersError) {
     return { data: null, error: `Error obteniendo órdenes: ${ordersError.message}` }
@@ -120,7 +121,7 @@ export async function getTraceabilityReport(
     productionQuery = productionQuery.lte('created_at', endOfDay.toISOString())
   }
 
-  const { data: productionOrders } = await productionQuery
+  const { data: productionOrders } = await readAll(productionQuery)
 
   // ── Construir trazas de órdenes ───────────────────────────────────────────
   const orderTraces: OrderTrace[] = []

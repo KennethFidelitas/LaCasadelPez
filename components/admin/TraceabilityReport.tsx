@@ -3,6 +3,7 @@
 // components/admin/TraceabilityReport.tsx
 // RF-CL-0010: Reporte consolidado de trazabilidad de pedidos y pagos de un cliente
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useState } from 'react'
 import { Download, FileText, Loader2, Search, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/actions/button'
@@ -144,6 +145,7 @@ export function TraceabilityReport() {
     : s === 'pendiente' ? 'outline' as const
     : 'default' as const
 
+  const history = usePagination(report?.orders ?? [], JSON.stringify([email, dateFrom, dateTo]))
   return (
     <div className="grid gap-6">
       {/* Filtros */}
@@ -239,6 +241,7 @@ export function TraceabilityReport() {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              {history.top}
               {report.orders.length === 0 ? (
                 <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
                   Sin movimientos comerciales en el período seleccionado.
@@ -259,7 +262,7 @@ export function TraceabilityReport() {
                       </tr>
                     </thead>
                     <tbody>
-                      {report.orders.map((o, i) => (
+                      {history.rows.map((o, i) => (
                         <tr key={i} className="border-b last:border-0">
                           <td className="py-2 font-mono font-medium">{o.order_number}</td>
                           <td className="py-2 text-muted-foreground">{fmtDate(o.created_at)}</td>
@@ -281,6 +284,7 @@ export function TraceabilityReport() {
                   </table>
                 </div>
               )}
+              {history.controls}
             </CardContent>
           </Card>
         </>

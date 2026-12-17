@@ -1,5 +1,6 @@
 'use client'
 
+import { readAll } from '@/lib/supabase/read-all'
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -52,14 +53,14 @@ export default function MortalidadPage() {
     setLoading(true)
     const since = subDays(new Date(), rangeMap[range]).toLocaleDateString('sv-SE', { timeZone: 'America/Costa_Rica' }) + 'T00:00:00Z'
 
-    const { data, error } = await supabase
+    const { data, error } = await readAll(supabase
       .from('animal_mortality')
       .select(`
         id, recorded_at, quantity, reason,
         animals!inner(name)
       `)
       .gte('recorded_at', since)
-      .order('recorded_at', { ascending: true })
+      .order('recorded_at', { ascending: true }))
 
     if (!error && data) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -151,7 +152,7 @@ export default function MortalidadPage() {
         </div>
 
         {/* Filtro de rango */}
-        <div className="flex gap-1 rounded-lg border bg-white p-1 w-fit shadow-sm">
+        <div className="flex flex-wrap gap-1 rounded-lg border bg-white p-1 w-fit shadow-sm">
           {(Object.keys(rangeLabels) as Range[]).map(r => (
             <button
               key={r}

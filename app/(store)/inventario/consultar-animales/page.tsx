@@ -1,5 +1,7 @@
 "use client"
 
+import { readAll } from '@/lib/supabase/read-all'
+import { usePagination } from '@/components/admin/use-pagination'
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
@@ -14,7 +16,7 @@ export default function ConsultarInventarioAnimalesPage() {
       try {
         const supabase = createClient()
 
-        const { data, error } = await supabase
+        const { data, error } = await readAll(supabase
           .from("animals")
           .select(`
             id,
@@ -32,7 +34,7 @@ export default function ConsultarInventarioAnimalesPage() {
             )
           `)
           .eq("is_active", true)
-          .order("updated_at", { ascending: false })
+          .order("updated_at", { ascending: false }))
 
         if (error) throw error
 
@@ -83,8 +85,9 @@ export default function ConsultarInventarioAnimalesPage() {
     }
   }
 
+  const results = usePagination(animalesFiltrados, searchTerm)
   return (
-    <main className="min-h-screen p-8">
+    <main className="min-h-screen p-4 sm:p-8">
       <div className="mx-auto max-w-6xl">
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-2">
@@ -147,6 +150,7 @@ export default function ConsultarInventarioAnimalesPage() {
             />
           </div>
 
+          {results.top}
           {loading ? (
             <div className="py-8 text-center text-slate-500">Cargando animales...</div>
           ) : animalesFiltrados.length === 0 ? (
@@ -171,7 +175,7 @@ export default function ConsultarInventarioAnimalesPage() {
                 </thead>
 
                 <tbody>
-                  {animalesFiltrados.map((animal) => {
+                  {results.rows.map((animal) => {
                     const inv = animal.inventory?.[0]
                     const cantidad = inv?.quantity || 0
                     const minimo = inv?.low_stock_threshold || 5
@@ -215,6 +219,7 @@ export default function ConsultarInventarioAnimalesPage() {
               </table>
             </div>
           )}
+          {results.controls}
         </section>
       </div>
     </main>

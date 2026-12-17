@@ -8,6 +8,7 @@
 // Un archivo 'use server' solo puede exportar funciones async; los tipos y
 // constantes del módulo viven en ./types.ts.
 
+import { readAll } from '@/lib/supabase/read-all'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -230,7 +231,7 @@ export async function listarApartados(params?: {
     )
   }
 
-  const { data, error } = await query
+  const { data, error } = await readAll(query)
   if (error) throw new Error(error.message)
   return data as Apartado[]
 }
@@ -241,11 +242,11 @@ export async function listarAlertasPendientes(): Promise<ApartadoAlert[]> {
   await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
 
-  const { data, error } = await supabase
+  const { data, error } = await readAll(supabase
     .from('apartado_alerts')
     .select('*, apartado:apartados(*)')
     .eq('resolved', false)
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }))
 
   if (error) throw new Error(error.message)
   return data as ApartadoAlert[]

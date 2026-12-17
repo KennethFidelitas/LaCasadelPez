@@ -1,5 +1,6 @@
 'use client'
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Download, FileDown, FileText, Printer, Search } from 'lucide-react'
@@ -271,6 +272,7 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
     }, 400)
   }
 
+  const results = usePagination(filteredSales, JSON.stringify([startDate, endDate, channel, status, paymentStatus, paymentMethod, query]))
   return (
     <section className="grid gap-6">
       <Card className="rounded-lg">
@@ -405,12 +407,13 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {results.top}
           {filteredSales.length === 0 ? (
             <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
               No hay ventas que coincidan con los filtros seleccionados.
             </div>
           ) : (
-            <Table>
+            <Table className="admin-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Venta</TableHead>
@@ -422,23 +425,23 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredSales.map((sale) => (
+                {results.rows.map((sale) => (
                   <TableRow key={sale.id}>
-                    <TableCell className="align-top">
+                    <TableCell data-label="Venta" className="align-top">
                       <div className="font-medium">{sale.orderNumber}</div>
                       <div className="text-xs text-muted-foreground">{formatDateTime(sale.createdAt)}</div>
                       <div className="text-xs text-muted-foreground">{sale.transactionNumber ? `Tx ${sale.transactionNumber}` : 'Sin transacción POS'}</div>
                     </TableCell>
-                    <TableCell className="align-top">{sale.customer}</TableCell>
-                    <TableCell className="align-top">{sale.channel}</TableCell>
-                    <TableCell className="align-top">
+                    <TableCell data-label="Cliente" className="align-top">{sale.customer}</TableCell>
+                    <TableCell data-label="Canal" className="align-top">{sale.channel}</TableCell>
+                    <TableCell data-label="Pago" className="align-top">
                       <div className="flex flex-col gap-1">
                         <Badge variant={sale.paymentStatus === 'Pagado' ? 'default' : 'outline'}>{sale.paymentStatus}</Badge>
                         <span className="text-xs text-muted-foreground">{sale.paymentMethod}</span>
                         <span className="text-xs text-muted-foreground">{sale.status}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="min-w-[280px] align-top">
+                    <TableCell data-label="Productos" className="min-w-[280px] align-top">
                       <div className="grid gap-2">
                         {(sale.items ?? []).length === 0 ? (
                           <span className="text-xs text-muted-foreground">Sin detalle de productos.</span>
@@ -458,12 +461,13 @@ export function SalesDetailedReport({ sales }: SalesDetailedReportProps) {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="align-top font-mono font-semibold">{formatPrice(sale.total)}</TableCell>
+                    <TableCell data-label="Total" className="align-top font-mono font-semibold">{formatPrice(sale.total)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
+          {results.controls}
         </CardContent>
       </Card>
 

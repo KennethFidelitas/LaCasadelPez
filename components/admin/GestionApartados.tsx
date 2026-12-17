@@ -5,7 +5,8 @@
 // RF: Ver alertas de apartados próximos a vencer
 // RF: Imprimir comprobante de apartado
 
-import { useEffect, useState } from 'react'
+import { usePagination } from '@/components/admin/use-pagination'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle, Bell, CheckCircle, Loader2, Printer, Search,
   XCircle, Clock, Package, DollarSign, PackageCheck,
@@ -40,7 +41,10 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
   const [filtroStatus, setFiltroStatus] = useState<ApartadoStatus | ''>('')
   const [loading, setLoading] = useState(true)
 
+  const latestRequest = useRef(0)
+
   async function cargar() {
+    const request = ++latestRequest.current
     setLoading(true)
     try {
       // Genera al vuelo las alertas de vencimiento pendientes antes de listarlas.
@@ -49,12 +53,13 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
         listarApartados({ buscar: buscar || undefined, status: filtroStatus || undefined }),
         listarAlertasPendientes(),
       ])
+      if (request !== latestRequest.current) return
       setApartados(apt)
       setAlertas(alt)
     } catch (e) {
       console.error(e)
     } finally {
-      setLoading(false)
+      if (request === latestRequest.current) setLoading(false)
     }
   }
 
@@ -63,6 +68,8 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
   const alertasCriticas = alertas.filter(a => ALERT_URGENCY[a.alert_type] === 'high')
   const alertasMedio = alertas.filter(a => ALERT_URGENCY[a.alert_type] === 'medium')
 
+  const reservations = usePagination(apartados, JSON.stringify([buscar, filtroStatus]))
+  const alerts = usePagination(alertas)
   return (
     <div className="grid gap-6">
       {/* Resumen de alertas */}
@@ -121,6 +128,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {alerts.top}
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -131,7 +139,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
               </div>
             ) : (
               <div className="grid gap-3">
-                {alertas.map(alerta => (
+                {alerts.rows.map(alerta => (
                   <AlertaRow
                     key={alerta.id}
                     alerta={alerta}
@@ -140,6 +148,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
                 ))}
               </div>
             )}
+            {alerts.controls}
           </CardContent>
         </Card>
       )}
@@ -175,6 +184,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
               </select>
             </div>
 
+            {reservations.top}
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -184,7 +194,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
                 No se encontraron apartados.
               </div>
             ) : (
-              <Table>
+              <Table className="admin-list">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Apartado</TableHead>
@@ -198,7 +208,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {apartados.map(apt => (
+                  {reservations.rows.map(apt => (
                     <ApartadoRow
                       key={apt.id}
                       apartado={apt}
@@ -209,6 +219,7 @@ export function GestionApartados({ adminUserId }: { adminUserId: string }) {
                 </TableBody>
               </Table>
             )}
+            {reservations.controls}
           </CardContent>
         </Card>
       )}
@@ -247,15 +258,15 @@ function ApartadoRow({
 
   return (
     <TableRow>
-      <TableCell className="font-mono font-medium">#{apartado.apartado_number}</TableCell>
-      <TableCell>
+      <TableCell data-label="Apartado" className="font-mono font-medium">#{apartado.apartado_number}</TableCell>
+      <TableCell data-label="Cliente">
         <div className="text-sm font-medium">{apartado.customer_name}</div>
         <div className="text-xs text-muted-foreground">{apartado.customer_phone}</div>
       </TableCell>
-      <TableCell className="text-sm">{apartado.product?.name ?? apartado.animal?.name ?? itemTypeLabel[apartado.item_type] ?? apartado.item_type}</TableCell>
-      <TableCell>{formatPrice(apartado.total_price)}</TableCell>
-      <TableCell className="text-green-600">{formatPrice(apartado.deposit_amount)}</TableCell>
-      <TableCell>
+      <TableCell data-label="Item" className="text-sm">{apartado.product?.name ?? apartado.animal?.name ?? itemTypeLabel[apartado.item_type] ?? apartado.item_type}</TableCell>
+      <TableCell data-label="Total">{formatPrice(apartado.total_price)}</TableCell>
+      <TableCell data-label="Anticipo" className="text-green-600">{formatPrice(apartado.deposit_amount)}</TableCell>
+      <TableCell data-label="Vence">
         {isActive ? (
           <span className={`text-sm font-medium ${daysLeft <= 1 ? 'text-destructive' : daysLeft <= 3 ? 'text-yellow-600' : 'text-foreground'}`}>
             {daysLeft <= 0 ? 'Hoy' : `${daysLeft}d`}
@@ -264,12 +275,12 @@ function ApartadoRow({
           <span className="text-xs text-muted-foreground">{formatDate(apartado.expires_at)}</span>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell data-label="Estado">
         <Badge variant={statusVariant[apartado.status]}>
           {APARTADO_STATUS_LABELS[apartado.status]}
         </Badge>
       </TableCell>
-      <TableCell>
+      <TableCell data-label="Acciones">
         <div className="flex items-center gap-2">
           {/* Imprimir comprobante */}
           <Button
@@ -349,7 +360,7 @@ function RegistrarPagoDialog({
           <DollarSign className="h-3.5 w-3.5" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Registrar pago</DialogTitle>
           <DialogDescription>
@@ -382,7 +393,7 @@ function RegistrarPagoDialog({
 
           <div className="grid gap-2">
             <label className="text-sm font-medium">Método de pago</label>
-            <div className="grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
               {(['efectivo', 'tarjeta', 'credito', 'mixto'] as const).map(m => (
                 <Button
                   key={m}
@@ -494,7 +505,7 @@ function CancelarApartadoDialog({
       <DialogTrigger asChild>
         <Button size="sm" variant="destructive">Cancelar</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Cancelar apartado</DialogTitle>
           <DialogDescription>
@@ -590,7 +601,7 @@ function AlertaRow({
 
   return (
     <div className={`rounded-lg border p-4 ${urgencyStyles}`}>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex-1">
           <div className="flex items-center gap-2">
             <Badge variant={urgency === 'high' ? 'destructive' : urgency === 'medium' ? 'default' : 'outline'}>

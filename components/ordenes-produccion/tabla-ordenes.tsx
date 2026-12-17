@@ -1,5 +1,6 @@
 'use client'
 
+import { usePagination } from '@/components/admin/use-pagination'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useTransition, useCallback } from 'react'
 import Link from 'next/link'
@@ -93,6 +94,7 @@ export function TablaOrdenes({ ordenes, filtrosActivos }: TablaOrdenesProps) {
     }
   }
 
+  const results = usePagination(ordenes, searchParams.toString())
   return (
     <div className="space-y-4">
       {/* Barra de filtros */}
@@ -167,8 +169,9 @@ export function TablaOrdenes({ ordenes, filtrosActivos }: TablaOrdenesProps) {
       </p>
 
       {/* Tabla */}
+      {results.top}
       <div className="rounded-lg border">
-        <Table>
+        <Table className="admin-list">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[110px]"># Orden</TableHead>
@@ -189,15 +192,15 @@ export function TablaOrdenes({ ordenes, filtrosActivos }: TablaOrdenesProps) {
                 </TableCell>
               </TableRow>
             ) : (
-              ordenes.map((orden) => (
+              results.rows.map((orden) => (
                 <TableRow key={orden.id}>
                   {/* Número */}
-                  <TableCell className="font-mono text-sm font-medium">
+                  <TableCell data-label="# Orden" className="font-mono text-sm font-medium">
                     {formatOrderNumber(orden.order_number)}
                   </TableCell>
 
                   {/* Cliente */}
-                  <TableCell>
+                  <TableCell data-label="Cliente">
                     <div className="font-medium text-foreground">
                       {orden.customer_name ?? '—'}
                     </div>
@@ -207,34 +210,34 @@ export function TablaOrdenes({ ordenes, filtrosActivos }: TablaOrdenesProps) {
                   </TableCell>
 
                   {/* Dimensiones */}
-                  <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                  <TableCell data-label="Dimensiones" className="hidden md:table-cell text-sm text-muted-foreground">
                     {orden.width && orden.height && orden.depth
                       ? `${orden.width}×${orden.height}×${orden.depth} cm`
                       : <span className="italic">Sin especificar</span>}
                   </TableCell>
 
                   {/* Estado producción */}
-                  <TableCell>
+                  <TableCell data-label="Estado">
                     <BadgeEstado status={orden.status} />
                   </TableCell>
 
                   {/* Estado pago */}
-                  <TableCell>
+                  <TableCell data-label="Pago">
                     <BadgePago status={orden.payment_status} />
                   </TableCell>
 
                   {/* Total */}
-                  <TableCell className="hidden lg:table-cell text-right font-medium">
+                  <TableCell data-label="Total" className="hidden lg:table-cell text-right font-medium">
                     {formatPrice(orden.total)}
                   </TableCell>
 
                   {/* Fecha */}
-                  <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">
+                  <TableCell data-label="Creada" className="hidden lg:table-cell text-sm text-muted-foreground">
                     {formatDate(orden.created_at)}
                   </TableCell>
 
                   {/* Acciones */}
-                  <TableCell className="text-right">
+                  <TableCell data-label="Acciones" className="text-right">
                     <div className="flex items-center justify-end gap-1">
                       <Button variant="ghost" size="icon-sm" asChild title="Imprimir orden">
                         <Link href={`/dashboard/ordenes-produccion/${orden.id}/imprimir`}>
@@ -288,6 +291,7 @@ export function TablaOrdenes({ ordenes, filtrosActivos }: TablaOrdenesProps) {
           </TableBody>
         </Table>
       </div>
+      {results.controls}
     </div>
   )
 }
