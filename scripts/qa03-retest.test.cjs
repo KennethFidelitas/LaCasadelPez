@@ -55,6 +55,67 @@ test('POS y Créditos rechazan clientes suspendidos incluso con selección previ
   assert.match((await credits.saveCredit({customerId:id,amount:500})).message,/suspendido/)
 })
 
+test('POS guarda el cliente con cualquier método y genera deuda solo a crédito', async () => {
+  const customer = { ...profile, first_name: 'María', last_name: 'Pérez' }
+  const writes = []
+  const checkoutDb = {
+    auth: db.auth,
+    from(table) {
+      return {
+        select() { return this },
+        eq() { return this },
+        not() { return this },
+        order() { return this },
+        limit() { return this },
+        range() { return { data: [] } },
+        in() { return { data: [{ id, product_id: id, quantity: 3 }] } },
+        maybeSingle() {
+          return { data: table === 'profiles' ? customer : { id, total_sales: 0, total_transactions: 0 } }
+        },
+        single() {
+          if (table === 'profiles') return { data: { id, role: 'admin' } }
+          return { data: { id, order_number: 'PED-1', transaction_number: 'TX-1' } }
+        },
+        insert(values) { writes.push({ table, values }); return this },
+        update() { return this },
+      }
+    },
+  }
+  const pos = load('lib/pos/actions', {
+    ...mocks,
+    '@/lib/supabase/server': { createClient: () => checkoutDb },
+    '@/lib/supabase/admin': { createAdminClient: () => checkoutDb },
+    '@/lib/inventario/stock-pedidos': { descontarStock: async () => {} },
+  })
+
+  for (const [paymentMethod, cashReceived, cardAmount, customerId] of [
+    ['Efectivo', 500, 0, id],
+    ['Tarjeta', 0, 500, id],
+    ['Mixto', 200, 300, id],
+    ['Crédito', 100, 0, id],
+    ['Efectivo', 500, 0, null],
+  ]) {
+    writes.length = 0
+    const credit = paymentMethod === 'Crédito'
+    const result = await pos.createPosSale({
+      ...sale, paymentMethod, cashReceived, cardAmount, customerId,
+      creditDueDate: credit ? '2099-01-01' : null,
+    })
+
+    const order = writes.find((entry) => entry.table === 'orders')?.values
+    const transaction = writes.find((entry) => entry.table === 'pos_transactions')?.values
+    const debt = writes.find((entry) => entry.table === 'credits')?.values
+    assert.equal(order?.user_id, customerId)
+    assert.equal(order.customer_email, customerId ? customer.email : null)
+    assert.equal(order.payment_status, credit ? 'pendiente' : 'pagado')
+    assert.equal(transaction?.customer_id, customerId)
+    assert.equal(transaction.customer_name, customerId ? 'María Pérez' : 'Cliente de mostrador')
+    assert.equal(result.customerName, customerId ? 'María Pérez' : null)
+    assert.equal(result.paymentStatus, order.payment_status)
+    assert.equal(debt?.amount, credit ? 400 : undefined)
+  }
+})
+
 test('Validaciones devuelven mensajes serializables para POS y apartados',async()=>{
   const pos = load('lib/pos/actions',mocks)
   assert.match((await pos.createPosSale(sale)).error,/no cubre/)

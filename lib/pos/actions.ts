@@ -334,14 +334,16 @@ export async function createPosSale(input: unknown) {
   }
   if (card + credit > total) return { error: 'El monto de tarjeta o crédito no puede superar el total.' }
 
-  // BUG-M06-02: una venta fiada debe quedar a nombre de un cliente y generar su deuda.
-  let creditCustomer: { id: string; label: string; email: string | null } | null = null
   if (credit > 0) {
     if (!payload.customerId) return { error: 'Seleccioná el cliente al que se le da el crédito.' }
     if (!payload.creditDueDate) return { error: 'Ingresá la fecha de vencimiento del crédito.' }
     if (payload.creditDueDate < todayInCostaRica()) {
       return { error: 'La fecha de vencimiento no puede ser anterior a hoy.' }
     }
+  }
+
+  let customer: { id: string; label: string; email: string | null } | null = null
+  if (payload.customerId) {
     const { data: profile, error: profileError } = await createAdminClient()
       .from('profiles')
       .select('id, email, first_name, last_name, role')
@@ -354,7 +356,7 @@ export async function createPosSale(input: unknown) {
     if (!(await activeBorrowers([profile])).length) {
       return { error: 'El cliente está suspendido. Seleccioná otro cliente.' }
     }
-    creditCustomer = { id: profile.id, label: creditCustomerLabel(profile), email: profile.email?.trim() || null }
+    customer = { id: profile.id, label: creditCustomerLabel(profile), email: profile.email?.trim() || null }
   }
 
   const session = await findOpenSession(supabase, user.id)
@@ -397,11 +399,11 @@ export async function createPosSale(input: unknown) {
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .insert({
-      user_id: creditCustomer?.id ?? null,
-      customer_email: creditCustomer?.email ?? null,
+      user_id: customer?.id ?? null,
+      customer_email: customer?.email ?? null,
       status: 'confirmado',
       // Lo fiado queda pendiente hasta que el crédito se salde en Clientes y créditos.
-      payment_status: creditCustomer ? 'pendiente' : 'pagado',
+      payment_status: credit > 0 ? 'pendiente' : 'pagado',
       subtotal,
       discount,
       tax,
@@ -462,11 +464,11 @@ export async function createPosSale(input: unknown) {
 
   // La deuda se registra en el mismo módulo donde se gestionan los abonos.
   let creditId: string | null = null
-  if (creditCustomer) {
+  if (credit > 0 && customer) {
     const { data: creditRecord, error: creditError } = await createAdminClient()
       .from('credits')
       .insert({
-        user_id: creditCustomer.id,
+        user_id: customer.id,
         amount: credit,
         balance: credit,
         type: 'issued',
@@ -492,8 +494,8 @@ export async function createPosSale(input: unknown) {
     .insert({
       session_id: session.id,
       order_id: order.id,
-      customer_id: creditCustomer?.id ?? null,
-      customer_name: creditCustomer?.label ?? 'Cliente de mostrador',
+      customer_id: customer?.id ?? null,
+      customer_name: customer?.label ?? 'Cliente de mostrador',
       subtotal,
       discount,
       tax,
@@ -542,9 +544,9 @@ export async function createPosSale(input: unknown) {
     orderNumber: order.order_number,
     transactionId: transaction.id,
     transactionNumber: transaction.transaction_number,
-    customerEmail: creditCustomer?.email ?? null,
-    customerName: creditCustomer?.label ?? null,
-    paymentStatus: creditCustomer ? 'pendiente' as const : 'pagado' as const,
+    customerEmail: customer?.email ?? null,
+    customerName: customer?.label ?? null,
+    paymentStatus: credit > 0 ? 'pendiente' as const : 'pagado' as const,
     total,
     stockByProduct: Object.fromEntries(payload.items.map((item) => [
       item.id,

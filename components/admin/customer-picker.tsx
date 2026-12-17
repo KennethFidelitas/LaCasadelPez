@@ -64,7 +64,7 @@ export function CustomerPicker({ id, customers, value, onChange, loading, error 
         />
         {matches.length === 0 ? (
           <p role="status" className="py-4 text-sm text-muted-foreground">
-            {error ?? (customers.length ? 'No hay clientes que coincidan con la búsqueda.' : 'No hay clientes disponibles para crédito.')}
+            {error ?? (customers.length ? 'No hay clientes que coincidan con la búsqueda.' : 'No hay clientes disponibles.')}
           </p>
         ) : (
           <ul className="min-h-0 overflow-y-auto overscroll-contain rounded-md border">

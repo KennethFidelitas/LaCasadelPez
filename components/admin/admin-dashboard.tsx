@@ -292,20 +292,20 @@ export function AdminDashboard({
 >('efectivo')
   const [cashReceived, setCashReceived] = useState(0)
   const [cardAmount, setCardAmount] = useState(0)
-  const [creditCustomers, setCreditCustomers] = useState<CreditCustomerOption[] | null>(null)
-  const [creditCustomersError, setCreditCustomersError] = useState<string | null>(null)
-  const [creditCustomerId, setCreditCustomerId] = useState('')
+  const [posCustomers, setPosCustomers] = useState<CreditCustomerOption[] | null>(null)
+  const [posCustomersError, setPosCustomersError] = useState<string | null>(null)
+  const [posCustomerId, setPosCustomerId] = useState('')
   const [creditDueDate, setCreditDueDate] = useState('')
 
-  // Los clientes con cuenta se cargan solo cuando se elige pagar a crédito.
+  // Carga los clientes con cuenta al abrir el módulo de Punto de venta.
   useEffect(() => {
-    if (paymentMethod !== 'credito' || creditCustomers !== null) return
+    if (activeModule !== 'pos' || posCustomers !== null) return
     let cancelled = false
     getPosCreditCustomers()
-      .then((list) => { if (!cancelled) { setCreditCustomers(list); setCreditCustomersError(null) } })
-      .catch(() => { if (!cancelled) setCreditCustomersError('No se pudieron cargar los clientes.') })
+      .then((list) => { if (!cancelled) { setPosCustomers(list); setPosCustomersError(null) } })
+      .catch(() => { if (!cancelled) setPosCustomersError('No se pudieron cargar los clientes.') })
     return () => { cancelled = true }
-  }, [paymentMethod, creditCustomers])
+  }, [activeModule, posCustomers])
   const [cashSessionOpen, setCashSessionOpen] = useState(false)
   const [cashSessionLoading, setCashSessionLoading] = useState(true)
   const [isUpdatingCashSession, startCashSessionUpdate] = useTransition()
@@ -579,7 +579,7 @@ export function AdminDashboard({
       return
     }
 
-    if (paymentMethod === 'credito' && !creditCustomerId) {
+    if (paymentMethod === 'credito' && !posCustomerId) {
       toast.error('Seleccioná el cliente al que se le da el crédito.')
       return
     }
@@ -604,14 +604,14 @@ export function AdminDashboard({
           cashReceived,
           cardAmount,
           creditAmount,
-          customerId: paymentMethod === 'credito' ? creditCustomerId : null,
+          customerId: posCustomerId || null,
           creditDueDate: paymentMethod === 'credito' ? creditDueDate : null,
         })
 
         if ('error' in sale) {
           if (paymentMethod === 'credito') {
-            setCreditCustomers(null)
-            setCreditCustomerId('')
+            setPosCustomers(null)
+            setPosCustomerId('')
           }
           toast.error(sale.error)
           return
@@ -656,10 +656,10 @@ export function AdminDashboard({
         setDiscount(0)
         setCashReceived(0)
         setCardAmount(0)
-        setCreditCustomerId('')
+        setPosCustomerId('')
         setCreditDueDate('')
         toast.success(
-          sale.customerName
+          sale.paymentStatus === 'pendiente' && sale.customerName
             ? `Venta ${sale.transactionNumber} registrada. Crédito creado a nombre de ${sale.customerName}.`
             : `Venta ${sale.transactionNumber} registrada correctamente`,
         )
@@ -735,7 +735,7 @@ export function AdminDashboard({
         setCustomerSearch('')
         clients.reset()
         setCustomerRecords((current) => [result.customer, ...current])
-        setCreditCustomers(null)
+        setPosCustomers(null)
         setCustomerForm(initialCustomerForm)
         if (result.emailFailed) {
           toast.warning(result.message)
@@ -1274,6 +1274,35 @@ export function AdminDashboard({
                       </p>
 
                       <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="pos-customer" className="text-sm text-muted-foreground">
+                              {paymentMethod === 'credito' ? 'Cliente (obligatorio)' : 'Cliente (opcional)'}
+                            </label>
+                            {posCustomerId && (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => setPosCustomerId('')}>
+                                Quitar cliente
+                              </Button>
+                            )}
+                          </div>
+                          <div className="mt-1">
+                            <CustomerPicker
+                              id="pos-customer"
+                              customers={posCustomers ?? []}
+                              value={posCustomerId}
+                              onChange={setPosCustomerId}
+                              loading={posCustomers === null && !posCustomersError}
+                              error={posCustomersError}
+                            />
+                          </div>
+                          {posCustomersError && <p className="mt-1 text-xs text-destructive">{posCustomersError}</p>}
+                          {paymentMethod === 'credito' && posCustomers?.length === 0 && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Creá el acceso del cliente en Clientes para registrar la venta a crédito.
+                            </p>
+                          )}
+                        </div>
+
                         {(paymentMethod === 'efectivo' || paymentMethod === 'mixto') && (
                           <>
                             <div>
@@ -1317,32 +1346,6 @@ export function AdminDashboard({
 
                         {paymentMethod === 'credito' && (
                           <>
-                            <div className="sm:col-span-2">
-                              <label htmlFor="pos-credit-customer" className="text-sm text-muted-foreground">
-                                Cliente
-                              </label>
-                              <div className="mt-1">
-                                <CustomerPicker
-                                  id="pos-credit-customer"
-                                  customers={creditCustomers ?? []}
-                                  value={creditCustomerId}
-                                  onChange={setCreditCustomerId}
-                                  loading={creditCustomers === null && !creditCustomersError}
-                                  error={creditCustomersError}
-                                />
-                              </div>
-                              {creditCustomersError ? (
-                                <p className="mt-1 text-xs text-destructive">{creditCustomersError}</p>
-                              ) : creditCustomers !== null && creditCustomers.length === 0 ? (
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  No hay clientes con cuenta. Creá el acceso del cliente en Clientes antes de fiarle.
-                                </p>
-                              ) : (
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  Solo se puede fiar a clientes con cuenta. La deuda queda en Clientes y créditos.
-                                </p>
-                              )}
-                            </div>
                             <div>
                               <label htmlFor="pos-credit-down-payment" className="text-sm text-muted-foreground">
                                 Adelanto en efectivo
@@ -1850,8 +1853,8 @@ export function AdminDashboard({
                           </div>
                           <CustomerContactControls customer={customer} onChange={(updated) => {
                             setCustomerRecords((records) => records.map((record) => record.id === updated.id ? updated : record))
-                            setCreditCustomers(null)
-                            setCreditCustomerId('')
+                            setPosCustomers(null)
+                            setPosCustomerId('')
                           }} />
                         </div>
                       ))
