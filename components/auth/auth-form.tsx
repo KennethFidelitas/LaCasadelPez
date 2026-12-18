@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/forms/input'
 import { Label } from '@/components/ui/forms/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/navigation/tabs'
 import { createClient } from '@/lib/supabase/client'
-import { notifySelfRegistration } from '@/lib/customers/self-register'
+import { getSiteUrl } from '@/lib/site-url'
 import { requestPasswordReset } from '@/lib/auth/password-reset'
 import { signInWithAttemptLimit } from '@/lib/auth/sign-in-action'
 
@@ -38,6 +38,7 @@ export function AuthForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isResetLoading, setIsResetLoading] = useState(false)
+  const [isConfirmationLoading, setIsConfirmationLoading] = useState(false)
   const [message, setMessage] = useState<AuthMessage | null>(null)
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export function AuthForm() {
         email,
         password,
         options: {
+          emailRedirectTo: new URL('/auth/callback', getSiteUrl()).href,
           data: {
             first_name: firstName,
             last_name: lastName,
@@ -110,24 +112,44 @@ export function AuthForm() {
         return
       }
 
-      // Enviar el correo de bienvenida al registro autogestionado. No bloqueamos
-      // ni revertimos el signUp si el correo falla: la cuenta ya quedó creada en
-      // Supabase Auth, solo se registra el error para revisión.
-      notifySelfRegistration({ email, firstName }).then((emailResult) => {
-        if (!emailResult.ok) {
-          console.error('[AuthForm] notifySelfRegistration failed:', emailResult.message)
-        }
-      })
+      if (data.session) {
+        router.replace(redirectTo)
+        router.refresh()
+        return
+      }
 
       setMessage({
         type: 'success',
         title: 'Cuenta creada',
         description:
-          'Tu cuenta fue creada. Si tu proyecto requiere confirmación por correo, revisa tu bandeja de entrada antes de iniciar sesión.',
+          'Revisá tu correo y abrí el enlace para confirmar tu cuenta.',
       })
       setMode('login')
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  async function handleResendConfirmation() {
+    if (!email.trim()) {
+      setMessage({ type: 'error', title: 'Correo requerido', description: 'Ingresá el correo que usaste al crear la cuenta.' })
+      return
+    }
+    setMessage(null)
+    setIsConfirmationLoading(true)
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: new URL('/auth/callback', getSiteUrl()).href },
+      })
+      setMessage(error && error.status !== 404
+        ? { type: 'error', title: 'No se pudo solicitar el correo', description: 'Revisá el correo ingresado e intentá de nuevo en unos minutos.' }
+        : { type: 'success', title: 'Revisá tu correo', description: 'Si tu cuenta está pendiente de confirmar, recibirás un enlace nuevo.' })
+    } catch {
+      setMessage({ type: 'error', title: 'No se pudo solicitar el correo', description: 'Intentá de nuevo en unos minutos.' })
+    } finally {
+      setIsConfirmationLoading(false)
     }
   }
 
@@ -227,6 +249,10 @@ export function AuthForm() {
               >
                 {isResetLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
                 Olvidé mi contraseña
+              </Button>
+              <Button type="button" variant="ghost" className="w-full"
+                onClick={handleResendConfirmation} disabled={isLoading || isResetLoading || isConfirmationLoading}>
+                {isConfirmationLoading ? 'Solicitando correo…' : 'Reenviar correo de confirmación'}
               </Button>
             </form>
           </TabsContent>

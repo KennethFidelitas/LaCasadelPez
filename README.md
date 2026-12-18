@@ -56,6 +56,28 @@ Antes de habilitar las confirmaciones por correo, ejecuta tambien la migracion
 `scripts/010_order_customer_email.sql` en Supabase y verifica el dominio usado en
 `RESEND_FROM` dentro de Resend.
 
+### Correo de activación en producción
+
+En Authentication → URL Configuration de Supabase, configurá `https://lacasadelpez.com`
+como Site URL y añadí `https://lacasadelpez.com/auth/callback` a Redirect URLs.
+En producción, `NEXT_PUBLIC_SITE_URL` debe usar ese mismo dominio.
+
+Mantené habilitada la confirmación de correo. En Authentication → SMTP Settings,
+activá SMTP personalizado con host `smtp.resend.com`, puerto `465` y usuario
+`resend`. Usá una clave de envío de Resend como contraseña SMTP y un remitente
+de un dominio verificado en Resend. Si usás seguimiento de clics para el dominio
+de envío de autenticación, desactivalo para evitar que se reescriban los enlaces.
+
+Cuando la ruta `/auth/confirm` esté publicada, usá esta plantilla de Confirm signup.
+El enlace abre una página que pide confirmar el correo con un botón, así la vista
+previa del correo puede abrir el enlace sin consumir el código.
+
+```html
+<h2>Confirmá tu cuenta en La Casa del Pez</h2>
+<p>Gracias por registrarte. Confirmá tu correo para activar tu cuenta.</p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}">Confirmar mi correo</a></p>
+```
+
 ## Levantar el proyecto en local
 
 ```bash

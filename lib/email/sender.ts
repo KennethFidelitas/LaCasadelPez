@@ -115,36 +115,6 @@ export async function sendWelcomeAccessEmail(params: {
   })
 }
 
-// ─── Bienvenida para registro autogestionado (auth/auth-form.tsx) 
-
-export async function sendSelfRegistrationWelcomeEmail(params: {
-  to: string
-  firstName: string
-}): Promise<SendResult> {
-  const html = baseTemplate(`
-    <p>Hola <strong>${params.firstName}</strong>,</p>
-    <p>¡Gracias por crear tu cuenta en <strong>La Casa del Pez</strong>!</p>
-    <div class="alert-box alert-green">
-      Tu registro se completó correctamente. Ya podés iniciar sesión con el correo y la
-      contraseña que elegiste.
-    </div>
-    <p>Desde tu cuenta vas a poder:</p>
-    <ul style="margin: 8px 0 12px 20px; font-size: 14px; color: #374151; line-height: 1.8;">
-      <li>Consultar el estado de tus pedidos en tiempo real</li>
-      <li>Ver el historial de compras</li>
-      <li>Gestionar tus datos de contacto</li>
-    </ul>
-    <a href="${SITE_URL}/auth/login" class="btn">Ir al inicio de sesión</a>
-  `, 'Bienvenido a La Casa del Pez')
-
-  return sendEmail({
-    to: params.to,
-    subject: '🐠 ¡Bienvenido a La Casa del Pez!',
-    html,
-    text: `Hola ${params.firstName}, gracias por registrarte en La Casa del Pez. Ya podés iniciar sesión en: ${SITE_URL}/auth/login`,
-  })
-}
-
 export async function sendPasswordResetEmail(params: {
   to: string
   resetUrl: string
