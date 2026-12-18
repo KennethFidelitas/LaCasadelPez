@@ -1,6 +1,7 @@
 import { costaRicaDate } from '@/lib/costa-rica-time'
+import Image from 'next/image'
 import Link from 'next/link'
-import { Fish, MapPin, Phone, Mail, Clock, Map, Navigation } from 'lucide-react'
+import { MapPin, Phone, Mail, Clock, Map, Navigation } from 'lucide-react'
 import { SocialLinks } from '@/components/store/social-links'
 import { getStoreSettings, buildSocialUrls } from '@/lib/store-settings'
 
@@ -42,9 +43,7 @@ export async function StoreFooter() {
           {/* Brand and Contact */}
           <div id="contacto" className="scroll-mt-28 lg:col-span-2">
             <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                <Fish className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <Image src="/logo-la-casa-del-pez.png" alt="" width={48} height={48} className="size-12 shrink-0 object-contain" />
               <div>
                 <p className="text-lg font-bold text-foreground">La Casa del Pez</p>
                 <p className="text-xs text-muted-foreground">Acuarios y Peces Tropicales</p>
