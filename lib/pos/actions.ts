@@ -11,6 +11,7 @@ import { descontarStock, devolverStock, StockInsuficienteError } from '@/lib/inv
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { readAll } from '@/lib/supabase/read-all'
+import { areCatalogItemsActive } from '@/lib/catalog/availability'
 
 const posSaleItemSchema = z.object({
   id: z.string().uuid(),
@@ -358,6 +359,11 @@ export async function createPosSale(input: unknown) {
 
   const session = await findOpenSession(supabase, user.id)
   if (!session) return { error: 'Debés abrir la caja antes de confirmar una venta.' }
+
+  const items = itemIds.map(id => ({ id, type: 'product' as const }))
+  if (!(await areCatalogItemsActive(supabase, items))) {
+    return { error: 'Hay productos desactivados en el carrito. Quitalos antes de confirmar la venta.' }
+  }
 
   const { data: inventories, error: inventoryError } = await supabase
     .from('inventory')

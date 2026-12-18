@@ -2,6 +2,7 @@
 
 import { costaRicaDayStart } from '@/lib/costa-rica-time'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
 import { aquariumGroup, productAquariumColumns, type ProductAquariumData } from '@/lib/aquarium-data'
@@ -19,6 +20,29 @@ import {
 export type RegistrarEntradaInventarioInput = EntradaItemValues & {
   itemType: 'animal' | 'product'
   itemId: string
+}
+
+export async function cambiarEstadoArticulo(input: unknown) {
+  const { supabase } = await requireStaffUser('/admin')
+  const parsed = z.object({
+    id: z.string().uuid(),
+    type: z.enum(['animal', 'product']),
+    active: z.boolean(),
+  }).safeParse(input)
+  if (!parsed.success) return { error: 'No se pudo identificar el artículo.' }
+
+  const { id, type, active } = parsed.data
+  const { data, error } = await supabase
+    .from(type === 'animal' ? 'animals' : 'products')
+    .update({ is_active: active })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+  if (error || !data) return { error: 'No se pudo actualizar el estado del artículo.' }
+
+  for (const path of ['/tienda', '/peces', '/inventario']) revalidatePath(path, 'layout')
+  for (const path of ['/', '/buscar', '/armaTuPecera', '/admin', '/dashboard', '/admin/pos', '/stock-minimo']) revalidatePath(path)
+  return { active }
 }
 
 // Reemplaza a la antigua registrarEntradaAnimal (animal-only). Genérica para

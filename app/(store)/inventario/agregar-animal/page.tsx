@@ -194,7 +194,7 @@ async function registrarAnimal(formData: FormData) {
 export default async function AgregarAnimalPage() {
   const { supabase } = await requireStaffUser("/inventario/agregar-animal")
   const [{ data, error }, { data: categorias, error: categoriasError }] = await Promise.all([
-    createAdminClient().from("animals").select("id, name, meta").order("name"),
+    createAdminClient().from("animals").select("id, name, meta").eq("is_active", true).order("name"),
     consultarCategoriasAnimales(supabase).order("name"),
   ])
   if (error) throw new Error(error.message)

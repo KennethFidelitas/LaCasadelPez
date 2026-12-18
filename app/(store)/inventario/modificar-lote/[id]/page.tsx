@@ -52,6 +52,7 @@ export default function EditarAnimalPage() {
         .from("animals")
         .select("id, name, meta")
         .neq("id", animalId)
+        .eq("is_active", true)
         .order("name")
 
       if (otrosError) throw otrosError

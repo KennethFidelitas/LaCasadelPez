@@ -64,6 +64,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Input } from '@/components/ui/forms/input'
 import { Label } from '@/components/ui/forms/label'
 import { Textarea } from '@/components/ui/forms/textarea'
+import { Switch } from '@/components/ui/forms/switch'
+import { cambiarEstadoArticulo } from '@/lib/inventario/actions'
 import { createCustomerContact } from '@/lib/customers/actions'
 import type { CustomerContactRecord } from '@/lib/customers/types'
 import { crearApartado } from '@/lib/apartados/actions'
@@ -113,6 +115,7 @@ type InventoryItem = {
   min: number
   location: string
   cost: number
+  active: boolean
 }
 
 type ProductionItem = {
@@ -223,12 +226,13 @@ export function AdminDashboard({
       name: string
       sku: string
       cost: number | null
+      is_active: boolean | null
       category: { name: string } | null
       inventory: { quantity: number; location: string | null; low_stock_threshold: number }[] | null
     }
 
     const SELECT_CATALOG_ITEM =
-      'id, name, sku, cost, category:categories(name), inventory(quantity, location, low_stock_threshold)'
+      'id, name, sku, cost, is_active, category:categories(name), inventory(quantity, location, low_stock_threshold)'
 
     function mapCatalogRow(type: InventoryItem['type']) {
       return (row: CatalogRow): InventoryItem => {
@@ -245,6 +249,7 @@ export function AdminDashboard({
           min: low_stock_threshold,
           location: [...locations].join(', ') || '—',
           cost: row.cost ?? 0,
+          active: row.is_active === true,
         }
       }
     }
@@ -255,12 +260,10 @@ export function AdminDashboard({
         readAll(supabase
           .from('animals')
           .select(SELECT_CATALOG_ITEM)
-          .eq('is_active', true)
           .order('name', { ascending: true })),
         readAll(supabase
           .from('products')
           .select(SELECT_CATALOG_ITEM)
-          .eq('is_active', true)
           .order('name', { ascending: true })),
       ])
 
@@ -287,6 +290,11 @@ export function AdminDashboard({
   }, [cargarInventario])
   const [discount, setDiscount] = useState(0)
   const [posCatalog, setPosCatalog] = useState(initialPosCatalog)
+  const [previousPosCatalog, setPreviousPosCatalog] = useState(initialPosCatalog)
+  if (initialPosCatalog !== previousPosCatalog) {
+    setPreviousPosCatalog(initialPosCatalog)
+    setPosCatalog(initialPosCatalog)
+  }
   const [lastTransactionId, setLastTransactionId] = useState<string | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<
   'efectivo' | 'tarjeta' | 'credito' | 'mixto'
@@ -322,6 +330,7 @@ export function AdminDashboard({
   const [apartarError, setApartarError] = useState<string | null>(null)
   const [isApartando, startApartando] = useTransition()
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
+  const [isChangingCatalog, startChangingCatalog] = useTransition()
   const [inventarioLoading, setInventarioLoading] = useState(true)
   const [inventoryError, setInventoryError] = useState(false)
   const [inventorySearch, setInventorySearch] = useState('')
@@ -486,7 +495,7 @@ export function AdminDashboard({
   }, [returnRequestsList])
 
   const businessKpis = useMemo(() => {
-    const lowStockItems = inventoryItems.filter((item) => item.stock <= item.min)
+    const lowStockItems = inventoryItems.filter((item) => item.active && item.stock <= item.min)
     const inventoryValue = inventoryItems.reduce(
       (sum, item) => sum + item.stock * item.cost,
       0,
@@ -663,6 +672,28 @@ export function AdminDashboard({
         )
       } catch (error) {
         toast.error('No se pudo completar la venta. Revisá el historial antes de reintentar.')
+      }
+    })
+  }
+
+  function handleInventoryVisibility(item: InventoryItem, active: boolean) {
+    startChangingCatalog(async () => {
+      try {
+        const result = await cambiarEstadoArticulo({ id: item.id, type: item.type, active })
+        if ('error' in result) {
+          toast.error(result.error)
+          return
+        }
+        setInventoryItems((current) => current.map((row) =>
+          row.id === item.id && row.type === item.type ? { ...row, active } : row,
+        ))
+        if (!active && item.type === 'product') {
+          setPosCatalog((current) => current.filter((product) => product.id !== item.id))
+          setCartItems((current) => current.filter((product) => product.id !== item.id))
+        }
+        toast.success(active ? 'Artículo activado.' : 'Artículo desactivado.')
+      } catch {
+        toast.error('No se pudo actualizar el estado del artículo.')
       }
     })
   }
@@ -1539,7 +1570,7 @@ export function AdminDashboard({
                           <TableHead>Mínimo</TableHead>
                           <TableHead>Costo</TableHead>
                           <TableHead>Ajuste</TableHead>
-                          <TableHead>Editar</TableHead>
+                          <TableHead>Editar y estado</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1563,7 +1594,7 @@ export function AdminDashboard({
                             </TableCell>
                           </TableRow>
                         ) : inventory.rows.map((item) => (
-                          <TableRow key={item.id}>
+                          <TableRow key={`${item.type}:${item.id}`}>
                             <TableCell data-label="Artículo">
                               <div className="font-medium">{item.name}</div>
                               <div className="text-xs text-muted-foreground">{item.sku}</div>
@@ -1589,18 +1620,26 @@ export function AdminDashboard({
                                 onAjusteRealizado={cargarInventario}
                               />
                             </TableCell>
-                            <TableCell data-label="Editar">
-                              <Button size="icon-sm" variant="outline" asChild>
-                                <Link
-                                  href={
-                                    item.type === 'animal'
+                            <TableCell data-label="Editar y estado">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button size="icon-sm" variant="outline" asChild>
+                                  <Link
+                                    aria-label={`Editar ${item.name}`}
+                                    href={item.type === 'animal'
                                       ? `/inventario/modificar-lote/${item.id}`
-                                      : `/inventario/editar-producto/${item.id}`
-                                  }
-                                >
-                                  <Pencil className="h-4 w-4" />
-                                </Link>
-                              </Button>
+                                      : `/inventario/editar-producto/${item.id}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </Link>
+                                </Button>
+                                <Switch
+                                  aria-label={`Disponibilidad de ${item.name}`}
+                                  checked={item.active}
+                                  disabled={isChangingCatalog}
+                                  onCheckedChange={(active) => handleInventoryVisibility(item, active)}
+                                />
+                                <span className="text-xs text-muted-foreground">{item.active ? 'Activo' : 'Inactivo'}</span>
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}

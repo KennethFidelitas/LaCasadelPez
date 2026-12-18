@@ -12,6 +12,7 @@ import { MS_PER_DAY } from '@/lib/costa-rica-time'
 import { readAll } from '@/lib/supabase/read-all'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { areCatalogItemsActive } from '@/lib/catalog/availability'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStaffUser } from '@/lib/auth/session'
 import { phoneSchema } from '@/lib/phone-validation'
@@ -43,6 +44,18 @@ export async function crearApartado(input: CreateApartadoInput): Promise<Apartad
 
   const { user } = await requireStaffUser('/dashboard')
   const supabase = createAdminClient()
+
+  const items = [
+    ...(input.product_id ? [{ id: input.product_id, type: 'product' as const }] : []),
+    ...(input.animal_id ? [{ id: input.animal_id, type: 'animal' as const }] : []),
+  ]
+  try {
+    if (!(await areCatalogItemsActive(supabase, items))) {
+      return { error: 'El artículo del apartado está desactivado.' }
+    }
+  } catch {
+    return { error: 'No se pudo verificar la disponibilidad del artículo.' }
+  }
 
   const expires_at = new Date(Date.now() + values.expires_days * MS_PER_DAY)
 

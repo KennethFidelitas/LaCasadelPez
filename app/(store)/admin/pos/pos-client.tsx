@@ -1,5 +1,6 @@
 'use client'
 
+import { areCatalogItemsActive } from '@/lib/catalog/availability'
 import { readAll } from '@/lib/supabase/read-all'
 import { usePagination } from '@/components/admin/use-pagination'
 import { useEffect, useState } from 'react'
@@ -120,6 +121,12 @@ export default function POSPage({ settings }: { settings: PosSettings }) {
     if (!config || !config.settings.methods.includes(paymentMethod) ||
       (config.configured ? config.settings.taxRate : 13) !== settings.taxRate) {
       setErrorMsg('Revisá la configuración de caja y recargá la página antes de vender.')
+      setSaleStatus('error')
+      return
+    }
+    const activeItems = await areCatalogItemsActive(supabase, cart).catch(() => null)
+    if (!activeItems) {
+      setErrorMsg(activeItems === null ? 'No se pudo verificar el catálogo.' : 'Quitá los artículos desactivados antes de confirmar la venta.')
       setSaleStatus('error')
       return
     }

@@ -98,6 +98,7 @@ test('POS y Créditos rechazan clientes suspendidos incluso con selección previ
 test('POS guarda el cliente con cualquier método y genera deuda solo a crédito', async () => {
   const customer = { ...profile, first_name: 'María', last_name: 'Pérez' }
   const writes = []
+  let productActive = true
   const checkoutDb = {
     auth: db.auth,
     from(table) {
@@ -108,7 +109,7 @@ test('POS guarda el cliente con cualquier método y genera deuda solo a crédito
         order() { return this },
         limit() { return this },
         range() { return { data: [] } },
-        in() { return { data: [{ id, product_id: id, quantity: 3 }] } },
+        in() { return { data: table === 'products' && !productActive ? [] : [{ id, product_id: id, quantity: 3 }] } },
         maybeSingle() {
           return { data: table === 'profiles' ? customer : { id, total_sales: 0, total_transactions: 0 } }
         },
@@ -154,6 +155,66 @@ test('POS guarda el cliente con cualquier método y genera deuda solo a crédito
     assert.equal(result.paymentStatus, order.payment_status)
     assert.equal(debt?.amount, credit ? 400 : undefined)
   }
+
+  productActive = false
+  writes.length = 0
+  const result = await pos.createPosSale({ ...sale, cashReceived: 500 })
+  assert.match(result.error, /desactivados/)
+  assert.deepEqual(writes, [])
+})
+
+test('Un apartado nuevo rechaza productos y animales desactivados', async () => {
+  const checked = []
+  const catalog = {
+    from(table) {
+      checked.push(table)
+      return {
+        select() { return this },
+        eq(column, value) {
+          assert.equal(column, 'is_active')
+          assert.equal(value, true)
+          return this
+        },
+        in() { return { data: [] } },
+      }
+    },
+  }
+  const { crearApartado } = load('lib/apartados/actions', {
+    ...mocks,
+    '@/lib/supabase/admin': { createAdminClient: () => catalog },
+  })
+  const apartar = (item_type, key) => crearApartado({
+    item_type, [key]: id, customer_name: 'Ana Pérez', customer_phone: '88888888',
+    total_price: 1000, deposit_amount: 500, expires_days: 7,
+  })
+  assert.match((await apartar('product', 'product_id')).error, /desactivado/)
+  assert.match((await apartar('animal', 'animal_id')).error, /desactivado/)
+  assert.deepEqual(checked, ['products', 'animals'])
+})
+
+test('Inventario desactiva un producto y permite reactivar un animal', async () => {
+  const updates = []
+  const paths = []
+  const catalog = {
+    from(table) {
+      return {
+        update(values) { updates.push([table, values]); return this },
+        eq(column, value) { assert.equal(column, 'id'); assert.equal(value, id); return this },
+        select() { return this },
+        maybeSingle() { return { data: { id } } },
+      }
+    },
+  }
+  const { cambiarEstadoArticulo } = load('lib/inventario/actions', {
+    ...mocks,
+    '@/lib/auth/session': { requireStaffUser: async () => ({ supabase: catalog }) },
+    'next/cache': { revalidatePath: (path) => paths.push(path) },
+  })
+
+  assert.deepEqual(await cambiarEstadoArticulo({ id, type: 'product', active: false }), { active: false })
+  assert.deepEqual(await cambiarEstadoArticulo({ id, type: 'animal', active: true }), { active: true })
+  assert.deepEqual(updates, [['products', { is_active: false }], ['animals', { is_active: true }]])
+  assert(paths.includes('/tienda') && paths.includes('/admin/pos') && paths.includes('/armaTuPecera'))
 })
 
 test('Validaciones devuelven mensajes serializables para POS y apartados',async()=>{
